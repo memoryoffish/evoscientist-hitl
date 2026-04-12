@@ -512,6 +512,12 @@ async def analyze_paper_figures(
             )
             response = await vision_model.ainvoke([message])
             analysis = response.content
+            # content can be a list of blocks; flatten to string
+            if isinstance(analysis, list):
+                analysis = "\n".join(
+                    b["text"] if isinstance(b, dict) and "text" in b else str(b)
+                    for b in analysis
+                )
 
         except Exception as e:
             analysis = f"(Analysis failed: {e!s})"
@@ -586,7 +592,7 @@ async def extract_paper_figures(
     safe_name = _sanitize_name(paper_name)
 
     if not output_dir:
-        output_dir = "/artifacts/figures"
+        output_dir = os.path.join(os.getcwd(), "artifacts", "figures")
     fig_dir = os.path.join(output_dir, safe_name)
     os.makedirs(fig_dir, exist_ok=True)
 
