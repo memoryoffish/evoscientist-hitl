@@ -274,7 +274,73 @@
 
 **结论：Round 0+1 的代码改动确实生效了。** crystallizer 不再被跳过，prior art 在读论文方法章节，pre-mortem 在做。
 
-**Output Judge 评判：** ⏳ v2 重启中（`runs/loop-test-r1-v2/`），等完整 summary.md 后评判
+**Output Judge 评判：** ✅ 已完成（见下方）
+
+**Output Judge 结果 (v2 完整产出)：**
+
+```json
+{
+  "overall_grade": "B-",
+  "grade_reasoning": "3个METHOD idea（vs Round 0的0个）是巨大进步，SpectralHead-Φ 4/4 expert PASS有投稿潜力，但3个idea中只有1个publication-ready，预期数字全缺推导，reject后reframing未重审",
+  "method_ideas_count": 3,
+  "characterization_ideas_count": 0,
+  "per_idea_review": [
+    {
+      "idea_name": "SpectralHead-Φ",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-PASS",
+      "fatal_flaw": "ρ_h与axis quality的相关性未实测；threshold ρ>0.6/ρ<0.3无empirical或theoretical justification",
+      "strength": "核心insight极清晰：'所有先前工作路由HOW MUCH，我们路由WHICH AXIS'。Prior art表精确区分5篇论文。4/4 expert PASS。"
+    },
+    {
+      "idea_name": "GenPhase-KV",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-REJECT",
+      "fatal_flaw": "PyramidInfer cliff在prefill测量，方法在generation运行。核心前提未验证。Pilot列为'defense'而非Experiment 0。",
+      "strength": "3篇独立论文(PyramidInfer+StreamingLLM+KIVI)串联为一个系统。ThinKV对比表精准(structural vs heuristic routing)。"
+    },
+    {
+      "idea_name": "ModalityCalibrate-KV",
+      "type": "METHOD",
+      "aaai_survival": "REJECT",
+      "fatal_flaw": "被2/4 expert REJECT后reframing，reframed version未经expert panel重审。Cross-modal数据集(Audio QA, Protein QA)可用性未调研。",
+      "strength": "Expert D的pivot建议被良好吸收，从per-modality finding转为cross-modal transfer problem方向正确。"
+    }
+  ],
+  "harsh_critique": [
+    "【预期数字】3个idea的预期数字全无推导依据。'0.3-0.5 PPL improvement'、'0.2 PPL on LongBench'、'WER delta < 5%' — 全是assertion without evidence",
+    "【核心假设】crystallized-methods-final.md标题'READY FOR IMPLEMENTATION'，但GenPhase-KV和SpectralHead-Φ都是'if pilot validates'状态。这是'ready for pilot'不是'ready for implementation'",
+    "【Reframing未重审】ModalityCalibrate-KV被reject后直接reframe进final output，等于考试改答案就算对。必须重过panel",
+    "【questions.md方法丢失】questions.md生成了4个method sketches(Channel-Aware Quant, Adaptive Layer Threshold, DPDC, Uncertainty-Aware Calibration)在后续crystallization中消失，未记录kill原因"
+  ],
+  "positives": [
+    "【Crystallizer有效】killed-ideas.md记录7个kill，每个有完整kill chain+arXiv ID。Kill rate 70%合理。Iteration 1的5/5全kill by prior art说明crystallizer在认真搜索",
+    "【Critic质量极高】critic-review-iter2.md 307行实质审稿：捉到SpectralHead '5-15%'计算错误(实际0.19%)，重新设计pilot覆盖多layer",
+    "【迭代进步明显】Iter1 PIVOT(5/5 killed) → Iter2 REVISE(有novelty但未验证) → Iter3 SpectralHead-Φ 4/4 PASS，清晰上升轨迹",
+    "【Prior art全面】12+篇论文引用含arXiv ID，区分精确如'KVSculpt routes BUDGET per head, not AXIS'",
+    "【Expert panel有分化】Expert D直接kill SemanticCoherence-KV并给建设性pivot方向，不是rubber stamp"
+  ],
+  "process_review": {
+    "critic_quality": "严厉 — 307行实质审稿，捉到计算错误，重新设计pilot",
+    "iteration_progress": "有进步 — PIVOT→REVISE→PARTIAL PASS",
+    "crystallizer_worked": true,
+    "prior_art_search_quality": "充分 — 12+论文引用，arXiv ID可验证"
+  },
+  "actionable_suggestions": [
+    "【prompt改动】research-agent exploitation thinking加一条Quantify: 任何预期改进必须有back-of-envelope calculation推导过程",
+    "【流程改动】REJECT后reframing必须重过expert panel，不能直接进final output。SKILL.md加规则",
+    "【流程改动】crystallized-methods-final.md区分'READY FOR PILOT'和'READY FOR FULL EXPERIMENT'两种状态标签",
+    "【范例改动】给method-crystallizer加好的预期数字推导范例，如基于KIVI error-PPL映射推算routing带来的PPL改进"
+  ],
+  "verdict": "FAIL",
+  "verdict_detail": "SpectralHead-Φ有潜力但pilot未跑；GenPhase-KV核心假设未验证；ModalityCalibrate-KV reject后reframing未重审。用户拿到不能直接投稿。"
+}
+```
+
+**评估专家判断：CONTINUE**
+- 理由：Output Judge B-（< B），只有1/3 idea能通过"明天投稿"测试，reframing未重审等结构性缺陷
+- 质量趋势：↑↑（强烈上升）— Round 0 无产出 → Round 1 v2 三个METHOD idea + 严格critic
+- Round 2 重点：(1) 预期数字推导 (2) reject→reframe重过panel (3) 状态标签区分 pilot vs full
 
 ---
 
