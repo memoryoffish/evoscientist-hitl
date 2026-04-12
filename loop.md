@@ -375,7 +375,122 @@
 - 不足：尚无实际产出验证。这些改动是否真的让模型产出有推导的预期数字，需要跑一次 deep-survey 验证
 - 亮点：5 个改动形成闭环 — Quantify 要求推导 → derivation_basis 字段承接 → Readiness 标签显示验证状态 → reframe 重审防止低质量 idea 混入
 
-**Output Judge 评判：** ⏳ 等待 EvoScientist v3 运行完成
+**Output Judge 评判：** ✅ 已完成（见下方）
+
+**注意：** v3 进程在 expert-panel-review.md 写完后卡死（TCP CLOSE_WAIT），summary.md 未生成。
+但 crystallized-methods.md（45KB）+ expert-panel-review.md（47KB）已产出，包含完整的方法评审。
+评判基于这两个核心文件 + critic-reviews/ + questions.md + iterations/。
+
+**Output Judge 结果 (v3 — loop-test-r2_3)：**
+
+```json
+{
+  "overall_grade": "B",
+  "grade_reasoning": "2个PASS idea (LHEV, CRFT)均有真实跨论文insight和可执行实验方案，比v2的1个PASS(SpectralHead-Φ)有实质提升。derivation_basis字段在工作（LHEV有完整推导链），Expert D的prior art搜索极为严厉。但LAE的derivation写'Magnitude unknown — pilot needed'暴露Quantify lens执行不均，且进程卡死未生成summary.md",
+  "method_ideas_count": 4,
+  "characterization_ideas_count": 0,
+  "per_idea_review": [
+    {
+      "idea_name": "LHEV — Layer-Hybrid Eviction+Quantization",
+      "type": "METHOD",
+      "aaai_survival": "PASS",
+      "fatal_flaw": "T=0.6×num_layers是单模型数据点的heuristic，需跨模型验证。Budget co-optimization (eviction vs quantization分配)未指定。",
+      "strength": "真正的跨论文insight：PyramidInfer (layer-wise retention) + KIVI (quantization sensitivity) → 第一个按layer DEPTH选择compression TYPE的方法。Expert panel 4/4给出建设性反馈，Expert D说'INCREMENTAL but with a new conceptual framing'。derivation_basis完整：引用PyramidInfer Layer 2=52% PPL loss vs Layer 27=0.09%，推导出shallow层用quantization可从52%恢复到<5%。这是v2完全没有的推导质量。"
+    },
+    {
+      "idea_name": "CRFT — Compression-Robust Fine-Tuning",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-PASS",
+      "fatal_flaw": "必须明确fine-tune的是base weights还是adapter——如果是adapter则与TRIM-KV重叠。Compressed forward的compression type未指定（eviction? quantization? random masking?）",
+      "strength": "Expert D给出8/10 novelty——全batch最高。核心贡献清晰：所有prior art在inference-time做compression intervention，CRFT在training-time做compression robustness。与TRIM-KV的区别(modify base weights vs add gates)是真实且fundamental的。Pre-mortem到位：识别了2× forward cost的strongest attack + 给出defense(one-time cost, zero inference overhead)。"
+    },
+    {
+      "idea_name": "LAE — Loop-Aware Eviction",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-REJECT",
+      "fatal_flaw": "Expert D直接判INCREMENTAL(5/10): 'R-KV with a filter on which tokens to average over'。LS_i的sparse approximation算法未指定(Expert A buildability blocker)。forward_diversity与Expected Attention(2510.00636)的相关性未验证——如果>0.7则LS_i是冗余信号。",
+      "strength": "Critic iteration-3成功修复了forward_diversity的backward-computability问题（iter-2的fatal flaw）。Loop Score的second-order concept(incoming structural redundancy)在理论上有区分度。Pre-mortem正确识别Expected Attention为最大威胁。"
+    },
+    {
+      "idea_name": "Proactive Cache Management",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-REJECT",
+      "fatal_flaw": "Expert D发现ForesightKV(2602.03203)是直接竞争论文——两者都train a model to predict future importance for eviction。'First proactive method'的novelty claim被falsify。PvC Predictor的architecture完全未指定。",
+      "strength": "Proactive vs Reactive的framing很好(Expert C赞赏)。PyramidInfer 93% PvC overlap是有价值的observation。如果能clarify与ForesightKV的mechanism difference，有salvage path。"
+    }
+  ],
+  "harsh_critique": [
+    "【Quantify执行不均】LHEV的derivation_basis是完整推导链(PyramidInfer Table引用→误差计算→预期改进)，做得很好。但LAE写'Magnitude unknown — pilot experiment needed'，CRFT写'Conservative estimate: 3-5%'但推导只是'CLLA vs post-hoc gap hypothesis'。Round 2加的Quantify lens只在LHEV上真正生效。",
+    "【DAKE-R不该活到Expert Panel】crystallizer给DAKE-R的kill reason是ALREADY_EXISTS(R-KV minor variation)。但iteration-2 critic给DAKE-R PASS。然后Expert D判DUPLICATE直接reject。这说明critic的novelty gate不够严——crystallizer能看出来的问题，critic应该也能看出来，不应该放行。",
+    "【进程稳定性】v3是第4次尝试，前3次分别因/artifacts TypeError、RemoteProtocolError、/artifacts explicit path问题失败。summary.md还是没生成(进程卡死)。框架的运行稳定性是真实瓶颈。",
+    "【Expert Panel与Crystallizer不一致】Proactive Cache在crystallizer阶段不存在（iteration-1的'Proactive Cache Management'被kill为CHARACTERIZATION_ONLY），但在expert panel中突然出现被review了。这暗示expert panel接收了critic产出的idea而不是crystallizer产出——流程泄漏。",
+    "【killed-ideas.md未独立生成】Kill记录只在crystallized-methods.md里，没有单独的killed-ideas.md文件。SKILL.md要求'log to killed-ideas.md'。"
+  ],
+  "positives": [
+    "【Expert Panel质量飞跃】690+行实质审稿，4个independent experts各有明确视角(Systems/Theory/Clarity/Prior Art Assassin)。v2的expert panel只有84行。Expert D的prior art搜索极为严厉——DAKE-R被判DUPLICATE、LAE被判INCREMENTAL、CRFT被判NOVEL(provisional)，每个判断都有searched queries佐证。",
+    "【derivation_basis字段生效】LHEV的推导链是全pipeline最好的产出：'PyramidInfer Table: Layer 2 at 15% retention = 52% PPL degradation → KIVI Table 2: 3-bit per-channel = <5% error → 如果shallow层用quantization代替eviction：expected PPL从52%降到<5%。Deep层不变。Net improvement: ~0.2-0.5 PPL'。这是v2完全没有的质量。Round 2的Quantify lens + derivation_basis改动确实生效了。",
+    "【Reframe重审规则生效】DAKE-R被Expert D判DUPLICATE后直接REJECT，没有出现v2的'reframe绕过panel'问题。Expert panel verdict明确写'Auto-rejection reason: Expert D says DUPLICATE → mandatory rejection per panel rules'。",
+    "【Crystallizer kill quality提升】10个idea杀6个(60%)，每个kill都有完整prior art表+arXiv ID。RSCC被'PM-KVQ(2505.18610)'杀——这是一篇2025年5月的新论文，说明搜索在找最新论文。",
+    "【3轮critic迭代有真实进步】Iter1: 6 ideas→2 CRYSTALLIZE, 3 REVISE, 1 KILL | Iter2: 4 ideas→2 CRYSTALLIZE, 1 REVISE, 1 KILL | Iter3: critic score从6.6/10升到7.1/10, LAE修复backward-computability问题。不是原地打转。",
+    "【Cross-paper insight质量好】LHEV连接PyramidInfer+KIVI是genuine synthesis。CRFT连接CLLA(training-from-scratch)与post-hoc methods的gap是real observation。Questions.md的R-KV Paradox分析(16% cache > 100%)有3个competing hypotheses。"
+  ],
+  "process_review": {
+    "critic_quality": "严厉且提升 — 3轮迭代，score从未公开(iter1)→6.6(iter2)→7.1(iter3)。Iter2发现HybridKV(2604.05887)和PM-KVQ(2505.18610)两篇new prior art。Iter3成功修复LAE的backward-computability问题。",
+    "iteration_progress": "有真实进步 — Iter1: 2/6通过crystallization; Iter2: 2/4通过，引入2个新idea; Iter3: LAE修复后全部surviving ideas提交expert panel",
+    "crystallizer_worked": true,
+    "prior_art_search_quality": "优秀 — Expert D搜索了14+篇论文含arXiv ID, 发现ForesightKV(2602.03203, Feb 2026)和PM-KVQ(2505.18610, May 2025)等近期论文。搜索关键词在报告中明确列出。"
+  },
+  "actionable_suggestions": [
+    "【流程改动】critic的novelty gate必须与crystallizer对齐。如果crystallizer已经kill了一个idea(DAKE-R iter1 KILL by ALREADY_EXISTS)，revised version在iter2不应该被critic轻易放行。加规则：'如果crystallizer判KILL by ALREADY_EXISTS，revised version必须提供fundamentally different mechanism(不只是换domain/换λ)才能通过'",
+    "【prompt改动】Quantify lens需要更强的enforcement。当前'MANDATORY for every idea'但模型可以写'Magnitude unknown — pilot needed'逃避。改为：'Magnitude unknown'只对全新未测quantity允许。如果derivation可以从已有论文tables推算(如LAE可以从R-KV Table推算)，则MUST derive。加一个bad example: 'BAD: Magnitude unknown — pilot experiment needed (when R-KV Table already provides a baseline to derive from)'",
+    "【流程改动】critic agent的PASS verdict应该检查: idea是否已被crystallizer kill过。如果是，必须在verdict中explicitly address为什么revised version不再是ALREADY_EXISTS。防止crystallizer-critic流程泄漏。",
+    "【稳定性】进程4次尝试才跑完(仍卡死没生成summary)。考虑在SKILL.md的Phase 4加timeout/retry机制，或把summary生成改为独立步骤(不依赖同一个long-running process)。"
+  ],
+  "verdict": "FAIL",
+  "verdict_detail": "LHEV和CRFT有publication潜力，但(1) summary.md未生成(进程incomplete), (2) LHEV的T=0.6 heuristic和budget allocation需要clarify才能投稿, (3) CRFT的'which weights to fine-tune'问题是publication blocker。如果这两个条件解决，达到B+可以考虑STOP。"
+}
+```
+
+**评估专家判断：CONTINUE**
+- 理由：Output Judge B（接近但未达到 STOP 条件的 >= B + "明天投稿"测试），2 个 PASS idea 但各有 conditional blocker
+- 质量趋势：↑（上升）— Round 1 B- → Round 2 B
+  - Grade: B- → B (↑)
+  - METHOD 数: 3 → 4 (↑，但真正 PASS 的从 1 → 2)
+  - Expert Panel 质量: 84 行 → 690+ 行 (↑↑↑ 飞跃)
+  - derivation_basis: 不存在 → 部分生效 (↑，LHEV 很好，LAE 逃避)
+  - Reframe 重审: 失败 → 生效 (↑)
+- Round 3 重点：(1) Quantify lens enforcement 升级 (2) critic-crystallizer novelty gate 对齐 (3) 进程稳定性
+
+---
+
+### Round 3: Quantify enforcement + Critic-Crystallizer gate 对齐（代码已完成，等待产出验证）
+
+**挑剔专家发现：** 3 个问题（基于 Output Judge 反馈）
+1. Quantify lens 的 "Magnitude unknown — pilot needed" 逃生门太宽 — LAE 在 R-KV Table 有数据可推导的情况下仍写 "Magnitude unknown"
+2. Critic 的 novelty gate 与 crystallizer 不对齐 — DAKE-R 被 crystallizer kill(ALREADY_EXISTS) 后 revised version 被 critic 放行，最终被 Expert D 才杀掉。浪费 expert panel 资源
+3. 被 crystallizer kill 的 idea 泄漏到 expert panel — Proactive Cache 在 crystallizer 被 kill(CHARACTERIZATION_ONLY) 但出现在 expert panel 中
+
+**方案专家选出：** 3 个改动（P0: 1,2 | P1: 3）
+
+| 优先级 | 问题 | 改动 |
+|--------|------|------|
+| P0 | Quantify 逃生门太宽 | prompts.py Quantify lens + subagent.yaml derivation_basis：限制 "Magnitude unknown" 只允许在 survey 中没有任何可外推数据时使用，加 bad example |
+| P0 | Critic-crystallizer 不对齐 | SKILL.md orchestrator 伪代码：critic 必须 cross-reference killed_ideas_log，已 kill 的 idea 的 revised version 须证明 FUNDAMENTALLY DIFFERENT mechanism 才能 PASS |
+| P1 | Kill 泄漏到 panel | SKILL.md Phase 3.5：expert panel 前加 FILTER 步骤，移除 core mechanism 匹配 killed_ideas_log 的 idea |
+
+**代码专家执行：** 3 个文件
+- `EvoScientist/prompts.py` — Quantify lens 加 bad example（lazy "Magnitude unknown" when paper data exists），强调 "pilot needed" 只适用于真正无数据的场景
+- `EvoScientist/subagent.yaml` — derivation_basis 字段描述加限制规则："Magnitude unknown" only when NO paper provides extrapolatable data
+- `EvoScientist/skills/deep-survey/SKILL.md` — (1) critic Step 2 加 killed_ideas_log cross-check + instructions_addendum (2) Phase 3.5 加 FILTER 步骤（step 2）移除泄漏的 killed ideas
+
+**评估专家判断：** 等待 Output Judge
+
+**总结：**
+- 本轮核心改进：堵住两个流程泄漏（Quantify 逃生门 + crystallizer→critic→panel kill 泄漏）
+- 不足：进程稳定性（v3 卡死 4 次）是真实瓶颈但不是 prompt 层面能修的。未改动
+- 亮点：改动精准 — 每个改动直接对应 Output Judge 发现的具体问题（LAE 的 lazy derivation、DAKE-R 的 critic 放行、Proactive Cache 的 panel 泄漏）
+
+**Output Judge 评判：** ⏳ 等待 EvoScientist v4 运行完成
 
 ---
 

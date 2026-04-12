@@ -509,7 +509,7 @@ method-crystallizer-agent:
           },
           "impossible_without_observation": "Why you CANNOT build this method without knowing the specific observation (not just 'inspired by')",
           "expected_improvement": "Specific metric + number (e.g., '~0.2 PPL improvement on LongBench at 2-bit')",
-          "derivation_basis": "MANDATORY: Show the back-of-envelope math. Reference specific paper tables/figures. Example: 'KIVI Table 2: per-channel error=4.55%, per-token=13.67%. If routing lets 50% heads switch, avg error drops from 13.67% to 9.1% (33% reduction). KIVI Table 4 maps 2× error reduction → ~0.3 PPL, so we expect ~0.15-0.3 PPL.' If you cannot derive the number, write: 'Magnitude unknown — pilot experiment needed to estimate.'",
+          "derivation_basis": "MANDATORY: Show the back-of-envelope math. Reference specific paper tables/figures. Example: 'KIVI Table 2: per-channel error=4.55%, per-token=13.67%. If routing lets 50% heads switch, avg error drops from 13.67% to 9.1% (33% reduction). KIVI Table 4 maps 2× error reduction → ~0.3 PPL, so we expect ~0.15-0.3 PPL.' RULE: 'Magnitude unknown — pilot needed' is ONLY allowed when NO paper in the survey provides any data point you could extrapolate from. If you wrote a 'closest_prior_art' field with specific paper tables, you CAN derive from those tables — do it. Lazy 'magnitude unknown' when derivation IS possible will be REJECTED by the critic.",
           "risk_assessment": "What could go wrong and how to detect it early",
           "pilot_experiment": "Smallest possible experiment to validate the core idea (< 1 week, 1 GPU)",
           "pre_mortem": {

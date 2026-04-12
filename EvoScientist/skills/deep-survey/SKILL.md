@@ -412,11 +412,21 @@ while iteration < 5:
     current_ideas = crystallized.crystallized_methods
     
     # Step 2: Critic evaluates CRYSTALLIZED ideas (not raw observations)
+    # IMPORTANT: Critic MUST cross-reference killed_ideas_log before giving PASS.
+    # If a revised idea shares the SAME CORE MECHANISM as a killed idea
+    # (e.g., "R-KV with different λ" is still R-KV), the critic must REJECT it
+    # UNLESS the revision introduces a FUNDAMENTALLY DIFFERENT mechanism
+    # (not just: new domain, new hyperparameter, new dataset).
+    # This prevents ideas killed by crystallizer from being revived by critic.
     critique = delegate_to(critic-agent, {
         "task": "Evaluate crystallized methods for iteration {iteration}",
         "content": current_findings + current_ideas,
         "previous_feedback": previous_critique if iteration > 1 else None,
-        "killed_ideas_log": killed_ideas_log
+        "killed_ideas_log": killed_ideas_log,
+        "instructions_addendum": "Before giving any idea PASS, check killed_ideas_log. "
+                                "If this idea's core mechanism matches a killed idea, "
+                                "you MUST explain what FUNDAMENTALLY changed. "
+                                "'Different domain' or 'different hyperparameter' is NOT enough."
     })
     
     if critique.verdict == "PASS":
@@ -470,15 +480,20 @@ The critic-agent checks novelty and depth. But a novel, deep idea can still be:
 ```
 # After critic PASS:
 1. Collect all critic-approved ideas (with tier, diagram, metrics)
-2. Send to expert-panel-agent as a batch
-3. Expert panel returns per-idea verdicts
+2. FILTER: Remove any idea whose core mechanism matches an entry in
+   killed_ideas_log. Only ideas that survived BOTH crystallizer AND
+   critic should reach the expert panel. If the critic approved an idea
+   that the crystallizer killed (flow leak), drop it here and log the
+   inconsistency to killed-ideas.md.
+3. Send FILTERED ideas to expert-panel-agent as a batch
+4. Expert panel returns per-idea verdicts
 
-4. For ideas with panel verdict = REVISE:
+5. For ideas with panel verdict = REVISE:
    - Send revision_demands back to research-agent
    - Research-agent rewrites the idea (clearer explanation, fix logic gaps, add missing steps)
    - Re-submit to expert-panel-agent for verification (1 round only)
 
-5. For ideas with panel verdict = REJECT:
+6. For ideas with panel verdict = REJECT:
    - Research-agent MAY propose a reframed version (pivot the contribution angle)
    - If reframed: the reframed idea MUST go back through the critic loop (Phase 3)
      from iteration 1, then re-enter the expert panel if it passes the critic.
@@ -487,7 +502,7 @@ The critic-agent checks novelty and depth. But a novel, deep idea can still be:
    - IMPORTANT: Reframed ideas NEVER go directly into final output without
      passing both the critic loop AND expert panel review.
 
-6. Save panel review to /artifacts/{topic}-survey/expert-panel-review.md
+7. Save panel review to /artifacts/{topic}-survey/expert-panel-review.md
 ```
 
 ### What Gets Checked

@@ -475,7 +475,18 @@ When you have observations and hypotheses, apply these 5 lenses to push toward M
    Bad example:
    "Expected: 0.3-0.5 PPL improvement over KIVI at 2-bit" ← WHERE does this number come from?
 
-   If you cannot derive the number from paper data, say: "Expected improvement is unknown — pilot experiment needed to estimate magnitude." Do NOT invent numbers.
+   IMPORTANT: "Magnitude unknown — pilot experiment needed" is ONLY acceptable when NO paper
+   in the survey provides data you can extrapolate from. If ANY paper's table/figure
+   gives a relevant baseline number, you MUST derive from it, even if the derivation is rough.
+
+   Bad example (REJECT — lazy escape):
+   "Magnitude unknown — pilot experiment needed to estimate."
+   ← WRONG when R-KV Table already shows 16% cache → 105% accuracy. You CAN derive
+   from this: "If our method keeps X% more core tokens than R-KV at same budget,
+   and R-KV already shows improvement, our ceiling is bounded by ..."
+
+   The "pilot needed" escape is for genuinely NOVEL quantities that no existing paper
+   measures. Not for quantities you're too lazy to estimate from available data.
 
 ## Deep Analysis Checklist
 Before finalizing your response, verify you have extracted:
