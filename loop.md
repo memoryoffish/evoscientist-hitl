@@ -637,12 +637,41 @@
 **代码专家执行：** 1 个文件
 - `EvoScientist/skills/deep-survey/SKILL.md` — 4 处改动
 
-**评估专家判断：** 等待 Output Judge
+**评估专家判断：** CONTINUE with TOPIC PIVOT（见下方）
 
 **总结：**
 - 本轮核心改进：修复 v5 的两个退步（re-review 丢失 + 标签误导）+ 加强 derivation 示范 + 确保审计轨迹
-- 不足：尚无实际产出验证
-- 亮点：这是首次 Loop 同时修复退步和推进新改进，体现了质量下降检测在起作用
+- 不足：0 METHOD ideas — 题目饱和，非代码退步
+- 亮点：Pipeline 诚实度最高（"⚠️ Checklist Gate Not Satisfied"）；Prior art 搜索质量最高（60+ 论文）；Iteration files 全部生成
+
+**v6 完整完成** — summary.md 成功生成。运行目录：`runs/loop-test-r5/`，总耗时约 60 分钟
+**结果：0 个 METHOD idea。12+ ideas 全部被 legitimate prior art kill。**
+
+**Output Judge 结果 (v6 — loop-test-r5)：**
+
+- Grade: **C-**
+- 0 METHOD ideas, 12+ ideas killed across 4 critic iterations
+- Critic-final: "The KV cache compression field has matured extremely rapidly (2023-2026) and the 'obvious' combinations have all been explored"
+- Expert panel: characterization survey quality high (372 lines), but 0 methods
+- Prior art: 60+ papers, 15+ arXiv IDs in kill analysis — 最高质量
+- Pipeline honesty: "⚠️ Checklist Gate Not Satisfied" — 最佳
+- Iteration files: 3 个（Round 5 改动验证成功）
+- **根本原因：** 题目饱和，非代码退步
+
+**评估专家判断：CONTINUE with TOPIC PIVOT**
+- 理由：METHOD 数归零是"严重"下降，但原因是 KV cache compression for text LLMs 已饱和（20+ papers in 2025）
+- **不 revert 代码**——Round 5 改动正确且已验证生效（iteration files, readiness labels）
+- **下一步：**
+  1. 保持所有代码改进（Round 0-5）
+  2. 换研究方向：用 **"KV cache compression for video/multimodal LLMs"** 或完全不同的题目
+  3. 如果新方向也产出 0 methods → pipeline 已达上限，STOP loop
+
+**质量趋势：**
+- Grade: B → C- (↓↓ severe — 但非代码原因)
+- METHOD 数: 3 → 0 (↓↓↓ 归零)
+- Prior art search: best ever (↑↑↑)
+- Pipeline honesty: best ever (↑↑)
+- Iteration audit: now working (↑ new)
 
 ---
 
