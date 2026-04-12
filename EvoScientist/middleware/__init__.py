@@ -22,6 +22,7 @@ from .memory import (
     ExtractedMemory,
     create_memory_middleware,
 )
+from .output_cap import ToolOutputCapMiddleware
 from .tool_error_handler import ToolErrorHandlerMiddleware
 from .tool_selector import create_tool_selector_middleware
 from .utils import disable_thinking
@@ -37,6 +38,7 @@ __all__ = [
     "ExtractedMemory",
     "Question",
     "ToolErrorHandlerMiddleware",
+    "ToolOutputCapMiddleware",
     "compute_context_editing_trigger",
     "create_context_editing_middleware",
     "create_memory_middleware",

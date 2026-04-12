@@ -109,17 +109,89 @@ def show_prompt(prompt_text: str, title: str = "Prompt", border_style: str = "bl
     )
 
 
+def _parse_agent_model_spec(spec: str) -> tuple[str, str | None]:
+    """Parse a model spec like 'minimax-m2.7:minimax' into (model, provider).
+
+    If no colon, returns (model, None) — provider will be auto-detected.
+    """
+    if ":" in spec:
+        model, provider = spec.rsplit(":", 1)
+        return model.strip(), provider.strip() or None
+    return spec.strip(), None
+
+
+def _resolve_model_for_agent(
+    agent_name: str,
+    yaml_model: str | None,
+    model_overrides: dict[str, str],
+    worker_model: str,
+    worker_provider: str,
+    worker_agents: set[str],
+    model_cache: dict[str, Any],
+) -> Any | None:
+    """Resolve a model instance for a subagent.
+
+    Priority (highest to lowest):
+        1. ``agent_models`` config: per-agent override (e.g. {"code-agent": "gpt-5.3-codex:openai"})
+        2. ``worker_model`` config: applies to worker_agents (code-agent, debug-agent)
+        3. ``model`` field in subagent.yaml
+        4. None — inherits the main agent's model
+
+    Returns a BaseChatModel instance or None (inherit main model).
+    """
+    from .llm import get_chat_model
+
+    # 1. Per-agent override from config
+    if agent_name in model_overrides:
+        spec = model_overrides[agent_name]
+        cache_key = f"override:{spec}"
+        if cache_key not in model_cache:
+            model, provider = _parse_agent_model_spec(spec)
+            model_cache[cache_key] = get_chat_model(model=model, provider=provider)
+        return model_cache[cache_key]
+
+    # 2. Worker model for code/debug agents
+    if worker_model and agent_name in worker_agents:
+        cache_key = f"worker:{worker_model}:{worker_provider}"
+        if cache_key not in model_cache:
+            model_cache[cache_key] = get_chat_model(
+                model=worker_model,
+                provider=worker_provider or None,
+            )
+        return model_cache[cache_key]
+
+    # 3. Model from YAML
+    if yaml_model:
+        cache_key = f"yaml:{yaml_model}"
+        if cache_key not in model_cache:
+            model, provider = _parse_agent_model_spec(yaml_model)
+            model_cache[cache_key] = get_chat_model(model=model, provider=provider)
+        return model_cache[cache_key]
+
+    # 4. None — inherit main model
+    return None
+
+
 def load_subagents(
     config_path: Path,
     *,
     tool_registry: dict[str, Any],
     prompt_refs: dict[str, str] | None = None,
+    worker_model: str = "",
+    worker_provider: str = "",
+    agent_models: str = "",
 ) -> list[dict[str, Any]]:
     """Load subagent definitions from YAML and wire up tools.
 
     NOTE: This is a custom utility. deepagents does not natively load subagents
     from files - they're normally defined inline in the create_deep_agent() call.
     We externalize to YAML here to keep configuration separate from code.
+
+    Multi-model support:
+        - ``worker_model`` / ``worker_provider``: assigns a separate model
+          to worker agents (code-agent, debug-agent) for large-context tasks.
+        - ``agent_models``: JSON string of per-agent overrides, e.g.
+          ``{"research-agent": "minimax-m2.7:minimax", "code-agent": "gpt-5.3-codex:openai"}``
 
     Supported YAML schemas:
 
@@ -142,7 +214,23 @@ def load_subagents(
            system_prompt: |
              ...
     """
+    import json as _json
+
     prompt_refs = prompt_refs or {}
+
+    # Parse per-agent model overrides
+    model_overrides: dict[str, str] = {}
+    if agent_models:
+        try:
+            model_overrides = _json.loads(agent_models)
+        except (ValueError, TypeError):
+            logger.warning("Invalid agent_models JSON: %r, ignoring", agent_models)
+
+    # Agents that default to the worker model (large context, code-heavy tasks)
+    worker_agents = {"code-agent", "debug-agent"}
+
+    # Cache model instances to avoid creating duplicates
+    model_cache: dict[str, Any] = {}
 
     with config_path.open(encoding="utf-8") as f:
         config = yaml.safe_load(f) or {}
@@ -168,8 +256,18 @@ def load_subagents(
         else:
             subagent["system_prompt"] = spec.get("system_prompt", "")
 
-        if "model" in spec:
-            subagent["model"] = spec["model"]
+        # Resolve model: config overrides > worker model > YAML model > inherit
+        resolved_model = _resolve_model_for_agent(
+            agent_name=name,
+            yaml_model=spec.get("model"),
+            model_overrides=model_overrides,
+            worker_model=worker_model,
+            worker_provider=worker_provider,
+            worker_agents=worker_agents,
+            model_cache=model_cache,
+        )
+        if resolved_model is not None:
+            subagent["model"] = resolved_model
 
         if "skills" in spec:
             subagent["skills"] = spec["skills"]

@@ -186,6 +186,19 @@ cd EvoScientist
 uv sync --dev
 ```
 
+If you're running from a local clone, start the CLI through `uv`:
+
+```bash
+uv run EvoSci onboard
+```
+
+Or activate the virtual environment first:
+
+```bash
+source .venv/bin/activate
+EvoSci onboard
+```
+
 enable pre-commit hooks:
 ```bash
 uv run pre-commit install
@@ -246,6 +259,12 @@ The easiest way to configure API keys is the interactive wizard:
 
 ```bash
 EvoSci onboard
+```
+
+If you installed the project with `uv sync --dev` in a local checkout, use:
+
+```bash
+uv run EvoSci onboard
 ```
 
 > [!TIP]

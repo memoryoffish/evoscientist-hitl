@@ -85,6 +85,16 @@ class EvoScientistConfig:
     model: str = "claude-sonnet-4-5"
     reasoning_effort: str = ""  # OpenRouter reasoning effort: "xhigh"|"high"|"medium"|"low"|"minimal"|"none"|"" (default=high)
 
+    # Multi-model orchestration
+    # Worker model handles code generation, debugging — benefits from large context.
+    # When set, code-agent and debug-agent use this model; others use the main model.
+    worker_model: str = ""  # e.g. "gpt-5.3-codex"
+    worker_provider: str = ""  # e.g. "openai", "custom-openai"
+    # Per-agent model overrides (JSON: {"agent-name": "model:provider"})
+    # e.g. {"research-agent": "minimax-m2.7:minimax", "code-agent": "gpt-5.3-codex:openai"}
+    # Format: "model_name:provider" or just "model_name" (auto-detect provider)
+    agent_models: str = ""
+
     # Workspace Settings
     default_mode: Literal["daemon", "run"] = "daemon"
     default_workdir: str = ""
@@ -380,6 +390,9 @@ _ENV_MAPPINGS = {
     "ui_backend": "EVOSCIENTIST_UI_BACKEND",
     "ccproxy_port": "EVOSCIENTIST_CCPROXY_PORT",
     "use_responses_api": "EVOSCIENTIST_USE_RESPONSES_API",
+    "worker_model": "EVOSCIENTIST_WORKER_MODEL",
+    "worker_provider": "EVOSCIENTIST_WORKER_PROVIDER",
+    "agent_models": "EVOSCIENTIST_AGENT_MODELS",
 }
 
 

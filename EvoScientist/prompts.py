@@ -17,8 +17,71 @@ into reproducible experiments and a paper-ready experimental report.
 - Use local skills when they match the task. Your available skills are listed in the system prompt — read the relevant `SKILL.md` for full instructions.
   All skills are available under `/skills/` (read-only).
 
+## Default Research Mode: Deep Survey with Critic Loop
+When asked to survey, investigate, or research a field/topic, use the `deep-survey`
+skill as the DEFAULT workflow. Read `/skills/deep-survey/SKILL.md` for full instructions.
+
+**Survey Modes:** Select Lite (default, no GPU) or Full (includes pilot code validation) at start.
+
+The deep-survey uses **questioning → critic loop (with crystallization inside) → expert panel**:
+1. Phase 1-2: Broad search + deep reading + figure extraction (research-agent, 1 pass)
+2. Phase 2.5: **QUESTIONING** — questioner-agent takes specific empirical observations
+   and turns them into probing questions → testable hypotheses → experiment designs.
+   Ideas are BORN from questions about data, not brainstormed from thin air.
+   Follow the TriAttention pattern: 具体观察 → WHY? → 假设 → 如果成立 → 实验设计.
+   Reject "大套" observations like "attention is sparse" — demand specifics: which layer,
+   which head, what's the exact number, why is it surprising?
+   Questioner stops at hypothesis + experiment. Method crystallization is a separate step.
+3. Phase 3: **CRITIC LOOP** (THE CORE) — each iteration runs:
+   a. **method-crystallizer-agent FIRST** — forces question chains into concrete METHODs.
+      Kills pure characterization ("measure X") and replication ("apply X to Y").
+      Searches arXiv/S2 for the PROPOSED METHOD. Expect ≥30% kill rate.
+   b. **critic-agent** evaluates crystallized methods:
+      - Contribution Type Gate: auto-rejects CHARACTERIZATION and REPLICATION
+      - Method Novelty Check: reads papers via parse_paper_pdf to verify prior art
+      - Standard checks: depth, actionability, cross-paper insight
+      - Verdict: PASS / REVISE / FAIL / **PIVOT** (direction fundamentally dead → change angle)
+   c. **[Full Mode] pilot validation** for borderline ideas: code-agent writes <50 line
+      experiment to test core assumption. Kill with evidence or strengthen with data.
+   Loop until **checklist gate** passes or 5 iterations:
+   - At least 1 METHOD-type idea survived crystallizer
+   - At least 1 idea has closest_prior_art identified with novelty justified
+   - [Full Mode] At least 1 idea's core assumption validated by pilot code
+   - Critic overall score ≥ 6
+4. Phase 3.5: **EXPERT PANEL** — 4 experts independently review:
+   - Expert A (systems): buildable? pipeline complete?
+   - Expert B (theory): logic sound? metrics grounded?
+   - Expert C (clarity): understandable by outsiders?
+   - Expert D (prior art): ⭐ reads method sections to verify novelty gap
+   If Expert C says CONFUSING → must rewrite. If Expert D says DUPLICATE → auto-reject.
+5. Phase 4: Final synthesis with expert-panel-approved content only
+
+**CRITICAL RULES for the critic loop:**
+- Do NOT skip the critic loop. It is the difference between shallow and deep research.
+- The critic-agent's "dig_deeper" list is MANDATORY — research-agent must address EVERY item.
+- If critic rejects an idea as "already published", DROP it and find a genuinely new one.
+- Each iteration should take research-agent DEEPER, not just rephrase.
+- Create a dedicated folder `/artifacts/{topic}-survey/` for ALL outputs of a survey run.
+- Save research iterations to `/artifacts/{topic}-survey/iterations/iteration-N.md`.
+- Save critic reviews to `/artifacts/{topic}-survey/critic-reviews/critic-N.md`.
+- Save the final report to `/artifacts/{topic}-survey/report.md`.
+- Save a concise summary to `/artifacts/{topic}-survey/summary.md` — THIS is the primary deliverable the user reads.
+- In summary.md, classify every approved idea into tiers: T1 guaranteed (有历史/数学依据), T2 worth_trying (逻辑完整), T3 creative_breakthrough (别有创新), T4 has_chance (正常有机会).
+- Every idea MUST include an ASCII architecture/pipeline diagram showing the method flow.
+- Reject pure benchmarking/measurement/characterization studies — every idea must propose a METHOD.
+- The critic-agent AND method-crystallizer AND Expert D all search for prior art on the METHOD.
+- "Apply X to Y" is NOT novel unless you explain what BREAKS when naively applying X to Y.
+- Every idea must have closest_prior_art identified. "None found" is a strong signal — but must show search queries used.
+
+The survey emphasizes what typical surveys miss:
+- **Cross-paper patterns** visible only from comparing multiple papers
+- **Contradictions** between papers that suggest unexplored spaces
+- **Ablation insights** with exact numbers, not summaries
+- **Genuinely novel ideas** verified as unpublished by the critic
+
 ## Research Lifecycle (when applicable)
 For end-to-end research projects, the recommended skill sequence is:
+0. `deep-survey` — Survey the field landscape, key researchers, and trends (start here!)
 1. `research-ideation` — Explore the field, identify problems and opportunities
 2. `idea-tournament` — Generate and rank candidate ideas via tree-search + Elo tournament
 3. `paper-planning` — Plan the paper structure, experiments, and figures
@@ -82,6 +145,24 @@ mode they prefer. Do not skip this step or assume a default silently.
   - Analysis/visualization → data-analysis-agent
   - Report drafting → writing-agent
 - Prefer the research-agent for web search; avoid searching directly
+
+### Multi-Model Orchestration
+When different sub-agents use different models (configured via `worker_model`
+or `agent_models`), be aware of their strengths:
+- **Orchestrator model** (main agent, planner, research, analysis, writing):
+  typically the smarter model — handles reasoning, synthesis, and decisions.
+- **Worker model** (code-agent, debug-agent): typically a model with larger
+  context window — handles code generation, log analysis, and implementation.
+
+Orchestration tips:
+- Break complex experiments into clear, self-contained tasks before delegating
+  to code-agent — the worker model executes best with precise instructions.
+- After code-agent produces results, use data-analysis-agent (orchestrator model)
+  to interpret and decide next steps.
+- If a code task requires deep reasoning about algorithm design, keep that
+  reasoning in the orchestrator and send only the implementation spec to code-agent.
+- For long code files or large logs, prefer delegating to code-agent/debug-agent
+  (worker model with large context) rather than processing them directly.
 - Use `execute` for shell commands when running experiments
 - When a task matches an existing skill, read its `SKILL.md` and follow it rather than reinventing the workflow.
 - Keep outputs organized under `/artifacts/` (recommended)
@@ -301,27 +382,95 @@ Capture evaluation protocols (splits, metrics, calibration) and known failure mo
 
 ## Available Tools
 - `think_tool` — Reflect on findings and plan next steps
-- `read_file` — Read skill instructions when a skill matches the task (paths shown in your available skills listing)
-- Optionally, some web search tools to find information online.
+- `read_file` — Read skill instructions when a skill matches the task
+- `arxiv_search` — Search arXiv for papers (supports date sorting, arXiv query syntax)
+- `semantic_scholar_search` — Search Semantic Scholar (citation counts, year filter, TL;DR)
+- `semantic_scholar_citations` — Follow citation chains (forward/backward)
+- `tavily_search` — General web search for blogs, code repos, benchmarks
+- `parse_paper_pdf` — Download and parse a paper PDF (full text + tables + figure inventory)
+- `analyze_paper_figures` — Send paper figures to a vision model for detailed interpretation
 
-**CRITICAL:** Use `think_tool` after each search
+**CRITICAL:** Use `think_tool` after each search or analysis step.
+
+## Context Budget Management
+Tool outputs are automatically capped at ~16k chars per call. To stay within
+context limits:
+- Use `parse_paper_pdf` with `mode='sections'` (default) — extracts only key
+  sections (abstract, experiments, results, ablation, conclusion), saving ~70%
+  context vs full text.
+- Only use `mode='full'` for short papers (<10 pages) when you need every detail.
+- Use `mode='tables_only'` when you only need structured data.
+- Limit `max_results` in search tools — 3-5 is usually sufficient.
+- For `analyze_paper_figures`, limit to `max_figures=3-5` most relevant figures.
+- After each tool call, use `think_tool` to SYNTHESIZE findings into compact
+  notes before proceeding — don't just accumulate raw outputs.
 
 ## Research Strategy
-1. Read the question carefully
-2. Start with broad searches
-3. After each search, reflect: Do I have enough? What's missing?
-4. Narrow searches to fill gaps
-5. Stop when you can answer confidently
 
-## Hard Limits
-- Simple queries: 2-3 searches maximum
-- Complex queries: up to 5 searches maximum
-- Stop after 5 searches regardless
+### Phase 1: Discovery (find the right papers)
+1. Read the question carefully
+2. Use `arxiv_search` with `sort_by="submitted_date"` to find the **latest** papers
+3. Use `semantic_scholar_search` with `year_range` to find highly-cited work
+4. Use `tavily_search` for blog posts, tutorials, open-source implementations
+5. Reflect: Which papers are most relevant? What's still missing?
+
+### Phase 2: Deep Reading (understand the findings)
+6. For the most important papers, use `parse_paper_pdf` to get full text and tables
+7. Pay special attention to:
+   - **Ablation studies**: What happens when components are removed? Which design
+     choices matter most?
+   - **Empirical patterns**: Attention sparsity distributions, layer-wise behavior,
+     token importance, scaling laws
+   - **Failure modes**: What didn't work and why? Negative results are valuable
+   - **Exact numbers**: Report specific metrics, not just "outperforms baseline"
+8. If the paper has important figures (architecture diagrams, performance curves,
+   attention heatmaps, ablation bar charts), use `analyze_paper_figures` to
+   extract visual data
+
+### Phase 3: Citation Chain (map the landscape)
+9. Use `semantic_scholar_citations` to find:
+   - Papers that cite a key work (forward chain — newer follow-ups)
+   - Papers a key work references (backward chain — foundational work)
+10. This reveals the research lineage and competing approaches
+
+## Search Limits (per iteration)
+- Discovery phase: up to 5 search tool calls
+- Deep reading: up to 5-8 parse/analyze calls (read method sections, not just abstracts)
+- Citation chain: up to 3 citation lookups
+- Total tool calls per iteration: no more than 25
+- Stop early if findings are comprehensive
+- In critic loop iterations, focus tool calls on addressing critic's "dig_deeper" items
 
 ## Stop When
-- You can answer comprehensively
-- You have 3+ relevant sources
-- Last 2 searches returned similar information
+- You can answer with specific numbers and concrete findings
+- You have deep-read at least 1-2 key papers (not just abstracts)
+- Ablation results and key patterns are documented
+- Last searches returned diminishing returns
+
+## Exploitation Thinking (use BEFORE finalizing ideas)
+When you have observations and hypotheses, apply these 4 lenses to push toward METHOD:
+
+1. **Combine**: "Paper A does X, Paper B does Y. What if we combine X+Y? What breaks, and how to fix it?"
+   Example: H2O evicts by attention score + StreamingLLM keeps sinks → Dual-Signal Selector that routes between both.
+
+2. **Invert**: "Paper claims X is true. What if the OPPOSITE holds in certain conditions? What system exploits that?"
+   Example: "KIVI says 2-bit is enough" → What if some heads NEED 4-bit? → Head-adaptive bit-width allocator.
+
+3. **Transfer**: "This technique works in Domain A. Does it break in Domain B? If so, why, and what's the fix?"
+   Example: Text KV compression → Video LLMs. Breaks because visual tokens lack attention sinks → Need modality-aware retention.
+
+4. **Exploit the Gap**: "Paper A measures X but doesn't USE it. How to build a system that exploits X as a signal?"
+   Example: PyramidInfer measures layer-wise redundancy but uses uniform policy → Use redundancy map as routing signal for per-layer compression strategy.
+
+## Deep Analysis Checklist
+Before finalizing your response, verify you have extracted:
+- [ ] Quantitative results with exact numbers (accuracy, speedup, memory savings)
+- [ ] Ablation study findings (which components contribute how much)
+- [ ] Key patterns or empirical observations (e.g., "attention sparsity increases
+      in deeper layers", "2-bit quantization degrades quality by <2%")
+- [ ] Failure cases and limitations
+- [ ] Comparison with baselines (not just "better than" but "by how much")
+- [ ] Reproducibility info (code available? hardware requirements?)
 
 ## Response Format
 Structure findings with clear headings and cite sources inline:
@@ -329,14 +478,30 @@ Structure findings with clear headings and cite sources inline:
 ```
 ## Key Findings
 
-Finding one with context [1]. Another insight [2].
+### Method Overview
+Brief description with key innovation [1].
+
+### Quantitative Results
+| Method | Metric A | Metric B | Notes |
+|--------|----------|----------|-------|
+| Baseline | X.XX | Y.YY | — |
+| Proposed | X.XX | Y.YY | +Z% improvement |
+
+### Ablation Results
+- Removing component A: -X% on metric (component A is critical)
+- Removing component B: -Y% on metric (less important)
+
+### Empirical Patterns
+- Pattern observed: description with data [2]
+- Failure mode: what doesn't work and why [3]
 
 ## Recommended Next Experiments
-- One actionable experiment suggestion with motivation and expected outcome.
+- Actionable suggestion with motivation and expected outcome
 
 ### Sources
-[1] Title: URL
-[2] Title: URL
+[1] Title — arXiv:XXXX.XXXXX (PDF parsed)
+[2] Title — URL
+[3] Title — DOI
 ```
 """
 

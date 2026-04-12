@@ -141,6 +141,7 @@ def _inject_subagent_middleware(subs: list[dict]) -> None:
     from .middleware import (
         ContextOverflowMapperMiddleware,
         ToolErrorHandlerMiddleware,
+        ToolOutputCapMiddleware,
         create_context_editing_middleware,
     )
 
@@ -150,6 +151,7 @@ def _inject_subagent_middleware(subs: list[dict]) -> None:
                 # Uses main agent's model for trigger — subagents currently
                 # share the same model, so context window matches.
                 create_context_editing_middleware(),
+                ToolOutputCapMiddleware(),  # cap tool outputs before they enter context
                 ToolErrorHandlerMiddleware(),
                 ContextOverflowMapperMiddleware(),
             ]
@@ -165,12 +167,46 @@ def _build_prompt_refs() -> dict:
     }
 
 
+def _multi_model_kwargs() -> dict[str, str]:
+    """Extract multi-model orchestration config for load_subagents."""
+    cfg = _ensure_config()
+    return {
+        "worker_model": cfg.worker_model,
+        "worker_provider": cfg.worker_provider,
+        "agent_models": cfg.agent_models,
+    }
+
+
 def _build_base_kwargs(base_backend, base_middleware):
     """Build agent kwargs *without* MCP (fast, no subprocess spawning)."""
-    from .tools import skill_manager, tavily_search, think_tool
+    from .tools import (
+        analyze_paper_figures,
+        arxiv_search,
+        compare_papers,
+        extract_paper_figures,
+        parse_paper_pdf,
+        semantic_scholar_author,
+        semantic_scholar_citations,
+        semantic_scholar_search,
+        skill_manager,
+        tavily_search,
+        think_tool,
+    )
     from .utils import load_subagents
 
-    tool_registry = {"think_tool": think_tool}
+    tool_registry = {
+        "think_tool": think_tool,
+        # Academic search tools (always available — free APIs)
+        "arxiv_search": arxiv_search,
+        "semantic_scholar_search": semantic_scholar_search,
+        "semantic_scholar_citations": semantic_scholar_citations,
+        "semantic_scholar_author": semantic_scholar_author,
+        # PDF parsing, figure analysis, and comparison (always available)
+        "parse_paper_pdf": parse_paper_pdf,
+        "analyze_paper_figures": analyze_paper_figures,
+        "extract_paper_figures": extract_paper_figures,
+        "compare_papers": compare_papers,
+    }
     if os.environ.get("TAVILY_API_KEY"):
         tool_registry["tavily_search"] = tavily_search
     base_tools = [think_tool, skill_manager]
@@ -179,6 +215,7 @@ def _build_base_kwargs(base_backend, base_middleware):
         SUBAGENTS_CONFIG,
         tool_registry=tool_registry,
         prompt_refs=_build_prompt_refs(),
+        **_multi_model_kwargs(),
     )
     _inject_subagent_middleware(subs)
     return {
@@ -199,14 +236,36 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
     Re-connects to MCP servers only when the effective MCP config changes.
     Falls back to base kwargs if no MCP configured.
     """
-    from .tools import skill_manager, tavily_search, think_tool
+    from .tools import (
+        analyze_paper_figures,
+        arxiv_search,
+        compare_papers,
+        extract_paper_figures,
+        parse_paper_pdf,
+        semantic_scholar_author,
+        semantic_scholar_citations,
+        semantic_scholar_search,
+        skill_manager,
+        tavily_search,
+        think_tool,
+    )
     from .utils import load_subagents
 
     mcp_by_agent = _load_mcp_tools_cached()
     if not mcp_by_agent:
         return _build_base_kwargs(base_backend, base_middleware)
 
-    tool_registry = {"think_tool": think_tool}
+    tool_registry = {
+        "think_tool": think_tool,
+        "arxiv_search": arxiv_search,
+        "semantic_scholar_search": semantic_scholar_search,
+        "semantic_scholar_citations": semantic_scholar_citations,
+        "semantic_scholar_author": semantic_scholar_author,
+        "parse_paper_pdf": parse_paper_pdf,
+        "analyze_paper_figures": analyze_paper_figures,
+        "extract_paper_figures": extract_paper_figures,
+        "compare_papers": compare_papers,
+    }
     if os.environ.get("TAVILY_API_KEY"):
         tool_registry["tavily_search"] = tavily_search
     base_tools = [think_tool, skill_manager]
@@ -223,6 +282,7 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
         SUBAGENTS_CONFIG,
         tool_registry=registry,
         prompt_refs=_build_prompt_refs(),
+        **_multi_model_kwargs(),
     )
 
     _inject_subagent_middleware(subs)
@@ -287,6 +347,7 @@ def _get_default_middleware():
     from .middleware import (
         ContextOverflowMapperMiddleware,
         ToolErrorHandlerMiddleware,
+        ToolOutputCapMiddleware,
         create_context_editing_middleware,
         create_memory_middleware,
         create_tool_selector_middleware,
@@ -297,6 +358,7 @@ def _get_default_middleware():
     memory_dir = str(_paths_mod.MEMORY_DIR)
     mw = [
         create_context_editing_middleware(model),
+        ToolOutputCapMiddleware(),  # cap tool outputs before they enter context
         ContextOverflowMapperMiddleware(),
         ToolErrorHandlerMiddleware(),
         *create_tool_selector_middleware(),
@@ -369,6 +431,7 @@ def create_cli_agent(workspace_dir: str | None = None, checkpointer=None, config
     from .middleware import (
         ContextOverflowMapperMiddleware,
         ToolErrorHandlerMiddleware,
+        ToolOutputCapMiddleware,
         create_context_editing_middleware,
         create_memory_middleware,
         create_tool_selector_middleware,
@@ -424,6 +487,7 @@ def create_cli_agent(workspace_dir: str | None = None, checkpointer=None, config
     model = _ensure_chat_model()
     mw: list[AgentMiddleware] = [
         create_context_editing_middleware(model),
+        ToolOutputCapMiddleware(),
         ContextOverflowMapperMiddleware(),
         ToolErrorHandlerMiddleware(),
         *create_tool_selector_middleware(),

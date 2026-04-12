@@ -12,6 +12,11 @@ from langchain_core.tools import InjectedToolArg, tool
 from markdownify import markdownify
 from tavily import TavilyClient
 
+# Hard cap on per-result content to prevent context overflow.
+# ~2000 tokens per result × 3 results = ~6000 tokens total.
+_MAX_CONTENT_CHARS_PER_RESULT = 8_000
+_MAX_TOTAL_CHARS = 20_000
+
 # Lazy initialization - only create client when needed
 _tavily_client = None
 
@@ -91,9 +96,12 @@ async def tavily_search(
         fetch_tasks = [fetch_webpage_content(r["url"]) for r in results]
         contents = await asyncio.gather(*fetch_tasks)
 
-        # Format results
+        # Format results with per-result truncation
         result_texts = []
         for result, content in zip(results, contents, strict=False):
+            # Truncate individual result content to prevent context overflow
+            if len(content) > _MAX_CONTENT_CHARS_PER_RESULT:
+                content = content[:_MAX_CONTENT_CHARS_PER_RESULT] + "\n...[content truncated]"
             result_text = f"""## {result["title"]}
 **URL:** {result["url"]}
 
@@ -103,9 +111,14 @@ async def tavily_search(
 """
             result_texts.append(result_text)
 
-        return f"""Found {len(result_texts)} result(s) for '{query}':
+        output = f"""Found {len(result_texts)} result(s) for '{query}':
 
 {"".join(result_texts)}"""
+
+        # Hard cap on total output
+        if len(output) > _MAX_TOTAL_CHARS:
+            output = output[:_MAX_TOTAL_CHARS] + "\n\n...[OUTPUT TRUNCATED to stay within context limits]"
+        return output
 
     except Exception as e:
         return f"Search failed: {e!s}"

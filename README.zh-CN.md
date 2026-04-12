@@ -195,6 +195,19 @@ cd EvoScientist
 uv sync --dev
 ```
 
+如果你是在本地克隆仓库后运行，建议通过 `uv` 启动 CLI：
+
+```bash
+uv run EvoSci onboard
+```
+
+或者先激活虚拟环境：
+
+```bash
+source .venv/bin/activate
+EvoSci onboard
+```
+
 enable pre-commit hooks:
 ```bash
 uv run pre-commit install
@@ -255,6 +268,12 @@ git pull && uv sync --dev
 
 ```bash
 EvoSci onboard
+```
+
+如果你是通过本地仓库里的 `uv sync --dev` 安装的，请改用：
+
+```bash
+uv run EvoSci onboard
 ```
 
 > [!TIP]
