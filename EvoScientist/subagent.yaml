@@ -508,7 +508,8 @@ method-crystallizer-agent:
             "our_difference": "Not 'we apply to video' but 'our routing mechanism uses X which they don't have because they didn't know Y'"
           },
           "impossible_without_observation": "Why you CANNOT build this method without knowing the specific observation (not just 'inspired by')",
-          "expected_improvement": "Specific metric + number + reasoning for the number",
+          "expected_improvement": "Specific metric + number (e.g., '~0.2 PPL improvement on LongBench at 2-bit')",
+          "derivation_basis": "MANDATORY: Show the back-of-envelope math. Reference specific paper tables/figures. Example: 'KIVI Table 2: per-channel error=4.55%, per-token=13.67%. If routing lets 50% heads switch, avg error drops from 13.67% to 9.1% (33% reduction). KIVI Table 4 maps 2× error reduction → ~0.3 PPL, so we expect ~0.15-0.3 PPL.' If you cannot derive the number, write: 'Magnitude unknown — pilot experiment needed to estimate.'",
           "risk_assessment": "What could go wrong and how to detect it early",
           "pilot_experiment": "Smallest possible experiment to validate the core idea (< 1 week, 1 GPU)",
           "pre_mortem": {
@@ -553,6 +554,19 @@ method-crystallizer-agent:
     routing via pilot-batch MSE. KVSculpt needs fine-tuning per model; ours is
     a drop-in replacement. Novel signal: per-head MSE variance (467× spread) as
     routing metric — KVSculpt doesn't use this.
+
+    ### GOOD derivation_basis example:
+    "KIVI Table 2: Key per-channel error = 4.55%, per-token = 13.67%. KVSculpt
+    shows per-head MSE variance spans 467×. If per-head axis routing lets the
+    top-50% concentrated heads use per-channel (4.55%) while diffuse heads stay
+    per-token (13.67%), weighted average error = 0.5×4.55 + 0.5×13.67 = 9.11%.
+    vs KIVI global per-channel = 4.55% for all heads — but KIVI's global choice
+    hurts diffuse heads. Net improvement: depends on head distribution. Pilot
+    needed for exact number, but ceiling is ~33% error reduction on keys."
+
+    ### BAD derivation_basis example (REJECT THIS):
+    "Expected: 0.3-0.5 PPL improvement over KIVI" ← No derivation. Where does
+    0.3-0.5 come from? This will be flagged by the critic and expert panel.
 
     ## Rules
     - Kill at least 30% of incoming ideas. If you're not killing enough, your bar is too low.

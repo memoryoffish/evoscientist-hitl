@@ -344,6 +344,41 @@
 
 ---
 
+### Round 2: 预期数字推导 + Reframe重审 + 状态标签（代码已完成，等待产出验证）
+
+**挑剔专家发现：** 5 个问题（基于 Output Judge 反馈 + 代码审查）
+1. 预期数字全无推导 — exploitation thinking 缺 Quantify lens，模型不知道如何做 back-of-envelope calculation
+2. REJECT→reframe 不重过 panel — SKILL.md Phase 3.5 只写了 "DROP entirely"，没有 reframe 重审路径
+3. Crystallizer JSON 缺 derivation 字段 — expected_improvement 没有要求推导依据
+4. questioner Q3 method sketches 丢失 — orchestrator 不把 questioner 的 method hints 喂入 crystallizer
+5. crystallized-methods-final.md 标签误导 — 不区分 pilot-validated vs pilot-pending
+
+**方案专家选出：** 全部 5 个改动（P0: 1,2 | P1: 3,4,5）
+
+| 优先级 | 问题 | 改动 |
+|--------|------|------|
+| P0 | 缺 Quantify lens | prompts.py exploitation thinking 加第 5 lens + 好/坏范例 |
+| P0 | Reframe 不重审 | SKILL.md Phase 3.5 加 reframe-then-resubmit 路径 |
+| P1 | 缺 derivation 字段 | subagent.yaml crystallizer JSON 加 derivation_basis + 范例 |
+| P1 | Questioner methods 丢失 | SKILL.md orchestrator 初始化时喂入 questioner Q3 sketches |
+| P1 | 状态标签误导 | SKILL.md summary template 加 Readiness 三级标签 |
+
+**代码专家执行：** 3 个文件
+- `EvoScientist/prompts.py` — 加第 5 lens "Quantify" 含 good/bad 范例
+- `EvoScientist/subagent.yaml` — crystallizer JSON 加 `derivation_basis` 字段 + 好/坏推导范例
+- `EvoScientist/skills/deep-survey/SKILL.md` — Phase 3.5 reframe 重审规则 + orchestrator 喂入 questioner methods + summary template Readiness 标签
+
+**评估专家判断：** 等待 Output Judge
+
+**总结：**
+- 本轮核心改进：强制预期数字有推导依据（Quantify lens + derivation_basis）+ 堵住 reject→reframe 绕过审查的漏洞 + 不遗漏 questioner 产出的 method sketches
+- 不足：尚无实际产出验证。这些改动是否真的让模型产出有推导的预期数字，需要跑一次 deep-survey 验证
+- 亮点：5 个改动形成闭环 — Quantify 要求推导 → derivation_basis 字段承接 → Readiness 标签显示验证状态 → reframe 重审防止低质量 idea 混入
+
+**Output Judge 评判：** ⏳ 等待 EvoScientist v3 运行完成
+
+---
+
 ## 产出评判专家（Output Judge）
 
 ### 角色定义

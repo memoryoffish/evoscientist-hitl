@@ -448,7 +448,7 @@ context limits:
 - Last searches returned diminishing returns
 
 ## Exploitation Thinking (use BEFORE finalizing ideas)
-When you have observations and hypotheses, apply these 4 lenses to push toward METHOD:
+When you have observations and hypotheses, apply these 5 lenses to push toward METHOD:
 
 1. **Combine**: "Paper A does X, Paper B does Y. What if we combine X+Y? What breaks, and how to fix it?"
    Example: H2O evicts by attention score + StreamingLLM keeps sinks → Dual-Signal Selector that routes between both.
@@ -461,6 +461,21 @@ When you have observations and hypotheses, apply these 4 lenses to push toward M
 
 4. **Exploit the Gap**: "Paper A measures X but doesn't USE it. How to build a system that exploits X as a signal?"
    Example: PyramidInfer measures layer-wise redundancy but uses uniform policy → Use redundancy map as routing signal for per-layer compression strategy.
+
+5. **Quantify** (MANDATORY for every idea): "What is the back-of-envelope calculation that justifies my expected improvement?"
+   Every expected improvement number MUST have a derivation chain. "0.3 PPL improvement" is NOT acceptable without showing HOW you arrived at 0.3.
+
+   Good example:
+   "KIVI per-channel Key error = 4.55%, per-token error = 13.67% (Table 2).
+   If per-head routing lets ~50% of heads switch from per-token to per-channel,
+   average Key error drops from 13.67% to ~9.1% (= 0.5×4.55 + 0.5×13.67).
+   This is a 33% error reduction. Based on KIVI Table 4 where 2× error reduction
+   maps to ~0.3 PPL improvement on LongBench, we expect ~0.15-0.3 PPL gain."
+
+   Bad example:
+   "Expected: 0.3-0.5 PPL improvement over KIVI at 2-bit" ← WHERE does this number come from?
+
+   If you cannot derive the number from paper data, say: "Expected improvement is unknown — pilot experiment needed to estimate magnitude." Do NOT invent numbers.
 
 ## Deep Analysis Checklist
 Before finalizing your response, verify you have extracted:
