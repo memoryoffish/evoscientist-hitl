@@ -263,9 +263,18 @@
 - 不足：尚无实际产出数据验证改动效果。Round 1 剩余 5 个未实施的问题（JSON 对齐、Expert E、checklist 补充等）属于 polish 级别
 - 亮点：3 个改动形成闭环 — research-agent 被引导想 METHOD（exploitation thinking）→ crystallizer 强制转化并 pre-mortem 检验 → orchestrator 保证 crystallizer 一定被调用
 
-**Output Judge 评判：** ⏳ 等待 `evosci` deep-survey 运行完成后评判
-- 测试命令：`evosci --mode run --name "loop-test-r1" -p "deep-survey Lite mode: KV cache compression..."`
-- 预期产出目录：`artifacts/` 或 workspace `runs/loop-test-r1/`
+**v1 部分产出（API 断连崩溃，跑到 Phase 3 iteration-2）：**
+- `crystallized-methods.md` 存在！crystallizer 确实在工作
+- LAHC（Layer-Adaptive Hybrid Compression）被 crystallize 为 METHOD：learned MLP vs ARKV 的 static formula
+- RHKC（RL-Guided Hybrid KV Compression）被正确 KILL："apply RL to HqeKV" 无 mechanism insight
+- Kill rate 50%（2 个进 1 个活）— 合理
+- Critic 很严厉：5+ blocking issues，dig_deeper 都很具体
+- Pre-mortem 在工作：LAHC 识别了 ARKV 为竞争论文，说清了差异
+- 崩溃原因：`RemoteProtocolError: peer closed connection`（API 超时，非代码问题）
+
+**结论：Round 0+1 的代码改动确实生效了。** crystallizer 不再被跳过，prior art 在读论文方法章节，pre-mortem 在做。
+
+**Output Judge 评判：** ⏳ v2 重启中（`runs/loop-test-r1-v2/`），等完整 summary.md 后评判
 
 ---
 
