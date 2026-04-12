@@ -584,12 +584,36 @@
 - `EvoScientist/skills/deep-survey/SKILL.md` — (1) Phase 2.5 questioner 多样性要求 (2) Phase 3 critic derivation check before PASS
 - `EvoScientist/subagent.yaml` — expert-panel-agent 加 Minimum Review Depth 段
 
-**评估专家判断：** 等待 Output Judge
+**评估专家判断：** CONTINUE（见下方）
 
 **总结：**
-- 本轮核心改进：增加 idea 初始多样性（更多 method sketches）+ 在 critic 层面加 derivation gate（不只靠 Quantify lens prompt）+ 提升 expert panel 分析深度
-- 不足：尚无实际产出验证。这些改动能否让模型产出 6-10 个 method sketches 并在 critic PASS 前验证 derivation，需要跑一次验证
-- 亮点：3 个改动互相配合 — 更多初始 idea（questioner 多样性）→ crystallizer 有更多 material → 更严格的 derivation gate（critic）→ 更深入的 expert 分析（panel depth）
+- 本轮核心改进：增加 idea 初始多样性（更多 method sketches）+ 在 critic 层��加 derivation gate（���只靠 Quantify lens prompt）+ 提升 expert panel 分析深度
+- 不足：Post-panel revision 未 re-submit expert panel（v4 有此功能但 v5 退步）；summary readiness 标签误导（AKVE 标 🟢 但 panel 给 REVISE）
+- 亮点：Expert panel 198 lines/idea（↑↑↑ from 60-70）；8 个 method sketches（diversity 达标）；RAC 是 pipeline 至今最强 idea（Expert D NOVEL 8/10）
+
+**v5 完整完成** — summary.md 成功生成。运行目录：`runs/loop-test-r4/`，总耗时约 55 分钟（04:46-05:43）
+
+**Output Judge 结果 (v5 — loop-test-r4)：**
+
+- Grade: **B**
+- 3 个 METHOD idea（AKVE T2, RAC T3, DPCE T2），0 characterization
+- RAC: Expert D NOVEL 8/10 — pipeline 至今最强 idea
+- Expert panel: 593 lines for 3 ideas（~198 lines/idea），质量飞跃
+- 8 method sketches from questioner — diversity 改动完全生效
+- Crystallizer: 5/8 killed (62.5%)，独立 killed-ideas.md 含 lessons learned
+- **问题：** AKVE/DPCE REVISE 后 revision 发生了但未 re-submit expert panel；readiness 标签误导；critic score 6.5/10（低于 v4 的 7.5）
+
+**评估专家判断：CONTINUE**
+- 理由：RAC 有 NeurIPS 投稿潜力但 pilot 未跑；AKVE/DPCE 需要 expert re-review
+- 质量趋势：↑（上升）— Round 3 B- → Round 4 B
+  - Grade: B- → B (↑)
+  - METHOD 数: 2 → 3 (↑)
+  - Expert Panel 质量: ~60-70 lines/idea → ~198 lines/idea (↑↑↑)
+  - Method sketches: limited → 8 个 (↑↑)
+  - RAC novelty: pipeline 最强 (↑↑)
+  - Post-panel revision: re-review 成功(v4) → 无 re-review(v5) (↓ 退步)
+  - Readiness labels: honest(v4) → misleading(v5) (↓)
+- Round 5 重点：(1) post-panel revision 必须 re-submit panel (2) readiness 标签自动化 (3) critic derivation gate 更具体 (4) iteration 文件每轮生成
 
 ---
 
