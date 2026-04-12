@@ -675,6 +675,26 @@
 
 ---
 
+### Round 6: Topic Pivot — Video/Multimodal KV Compression（无代码改动，换方向）
+
+**挑剔专家发现：** 1 个根本问题
+- "KV cache compression for long-context LLMs" 题目饱和。v6 证明 12+ method ideas 全被 legitimate prior art kill。Critic-final, Expert A, Expert D 三方确认题目已到极限。代码不是问题，方向是问题。
+
+**方案专家决策：** Topic Pivot（不改代码）
+- 保留 Round 0-5 所有代码改进
+- 换方向：**"KV cache compression for video and multimodal LLMs — exploiting temporal and cross-modal redundancy in visual tokens"**
+- 理由：v6 Expert D 确认 video LLM KV compression 是 "PARTIALLY EXPLORED"（只有 ReKV 一篇真正相关），远未饱和。Temporal redundancy in video frames + cross-modal attention 是 genuine gap。
+
+**代码专家执行：** 无代码改动。仅更换 deep-survey prompt。
+
+**评估专家判断：** 等待 Output Judge
+
+**总结：**
+- 本轮核心：方向切换。如果新方向也产出 0 methods → pipeline 已达能力上限，STOP loop
+- 这是 loop 的关键测试：之前 5 轮改代码提升了 pipeline 从 B- 到 B。现在测试改后的 pipeline 在新方向上是否能产出更好结果
+
+---
+
 ## 产出评判专家（Output Judge）
 
 ### 角色定义
