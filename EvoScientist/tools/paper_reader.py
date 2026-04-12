@@ -593,6 +593,10 @@ async def extract_paper_figures(
 
     if not output_dir:
         output_dir = os.path.join(os.getcwd(), "artifacts", "figures")
+    # Resolve /artifacts/... paths relative to cwd (agent may pass absolute
+    # /artifacts/ from SKILL.md instructions, but root fs is read-only)
+    if output_dir.startswith("/artifacts"):
+        output_dir = os.path.join(os.getcwd(), output_dir.lstrip("/"))
     fig_dir = os.path.join(output_dir, safe_name)
     os.makedirs(fig_dir, exist_ok=True)
 
