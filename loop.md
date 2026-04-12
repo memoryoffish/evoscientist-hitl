@@ -617,6 +617,35 @@
 
 ---
 
+### Round 5: Post-panel re-review + Readiness 标签自动化 + Derivation gate 加强（代码已完成，等待产出验证）
+
+**挑剔专家发现：** 4 个问题（基于 Output Judge 反馈）
+1. Post-panel revision 未 re-submit expert panel — AKVE/DPCE revision 后没有 re-review，v4 有此功能但 v5 丢失了。指令不够明确
+2. Summary readiness 标签误导 — AKVE 标 🟢 "Validated" 但 panel 给 REVISE。标签应由 panel verdict 自动决定
+3. Critic derivation gate 不够具体 — critic-3 给 PASS 但 3 个 idea 的 derivation 都不 rigorous。需要 good/bad example
+4. Iteration 文件未每轮生成 — 只有 1 个 iteration 文件但跑了 3 轮 critic
+
+**方案专家选出：** 4 个改动（P0: 1,2 | P1: 3,4）
+
+| 优先级 | 问题 | 改动 |
+|--------|------|------|
+| P0 | Re-review 丢失 | SKILL.md Phase 3.5 step 5：加 MANDATORY 标记 + 明确 re-review 文件路径 + "只有 re-review PASS 才进 Phase 4" |
+| P0 | 标签误导 | SKILL.md Phase 4 readiness legend：加 🟠 PANEL_REVISE 级别 + "auto-assigned from panel verdict — do NOT override manually" |
+| P1 | Derivation gate | SKILL.md Phase 3 critic：加 acceptable/unacceptable derivation examples + arithmetic demonstration |
+| P1 | Iteration 文件 | SKILL.md Phase 3 loop protocol step 5：MANDATORY save iteration snapshot after EACH iteration |
+
+**代码专家执行：** 1 个文件
+- `EvoScientist/skills/deep-survey/SKILL.md` — 4 处改动
+
+**评估专家判断：** 等待 Output Judge
+
+**总结：**
+- 本轮核心改进：修复 v5 的两个退步（re-review 丢失 + 标签误导）+ 加强 derivation 示范 + 确保审计轨迹
+- 不足：尚无实际产出验证
+- 亮点：这是首次 Loop 同时修复退步和推进新改进，体现了质量下降检测在起作用
+
+---
+
 ## 产出评判专家（Output Judge）
 
 ### 角色定义

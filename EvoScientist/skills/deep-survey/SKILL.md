@@ -292,12 +292,19 @@ for iteration in 1..5:
        - Critic evaluates: novelty, depth, method novelty, actionability, cross-insight
        - Critic can now READ papers via parse_paper_pdf to verify prior art claims
        - **Derivation check (before PASS):** For each idea's expected_improvement,
-         verify that a derivation chain exists. If the idea cites prior art tables/figures
-         in closest_prior_art, the derivation MUST reference those tables to derive the
-         expected number. "Magnitude unknown — pilot needed" is only acceptable when
-         NO cited paper provides relevant baseline data. If derivation is missing but
-         derivable, mandate REVISE with specific demand: "Derive expected improvement
-         from [Paper X Table Y]."
+         verify that a derivation chain exists WITH a concrete first step. The critic
+         must check: (a) Does the derivation cite a specific paper table/figure?
+         (b) Does it show the arithmetic from that baseline to the expected number?
+         Example of ACCEPTABLE derivation: "R-KV achieves 105% at 16% cache (Table 1).
+         Our method adds textual signals → if textual captures 20% of cases geometric
+         misses (estimated from reasoning loop frequency in MATH-500), then
+         105% × 1.02-1.05 ≈ 107-110%."
+         Example of UNACCEPTABLE derivation: "+3-5% over StreamingLLM" (no source table,
+         no arithmetic, no reasoning for the range).
+         If derivation is missing but derivable (prior art data exists), mandate REVISE
+         with specific demand: "Derive from [Paper X Table Y] using [calculation]."
+         "Magnitude unknown — pilot needed" is ONLY acceptable when NO cited paper
+         provides relevant baseline data to extrapolate from.
        - Critic returns JSON verdict: PASS / REVISE / FAIL / PIVOT
     
     3. Verdict handling:
@@ -316,6 +323,13 @@ for iteration in 1..5:
     
     Key: critic's "dig_deeper" list becomes research-agent's TODO for next iteration
     Key: method-crystallizer runs EVERY iteration, not as a separate phase
+    
+    5. **MANDATORY: Save iteration snapshot** after EACH iteration completes:
+       - Save to `/artifacts/{topic}-survey/iterations/iteration-{N}.md`
+       - Include: ideas entering this iteration, crystallizer verdicts, critic verdict,
+         score, and dig_deeper items
+       - This creates an audit trail showing how ideas evolved across iterations
+       - Do NOT skip this step — iteration files are needed for progress tracking
 ```
 
 ### Checklist Gate (replaces score ≥ 7 as stopping condition)
@@ -502,7 +516,13 @@ The critic-agent checks novelty and depth. But a novel, deep idea can still be:
 5. For ideas with panel verdict = REVISE:
    - Send revision_demands back to research-agent
    - Research-agent rewrites the idea (clearer explanation, fix logic gaps, add missing steps)
-   - Re-submit to expert-panel-agent for verification (1 round only)
+   - MANDATORY: Re-submit revised idea to expert-panel-agent for re-review (1 round only)
+   - Save re-review to /artifacts/{topic}-survey/expert-panel-review-revised.md
+   - Only ideas that receive PASS on re-review proceed to Phase 4
+   - If re-review returns REVISE again → REJECT (no infinite loops)
+   - IMPORTANT: Do NOT skip the re-review step. A revised idea without re-review
+     is NOT approved. The summary.md must reflect the re-review verdict, not the
+     original revision status.
 
 6. For ideas with panel verdict = REJECT:
    - Research-agent MAY propose a reframed version (pivot the contribution angle)
@@ -558,10 +578,16 @@ An idea that only its author can understand is not publishable.
 
    ## Experiment Ideas (按 Tier 分组)
 
-   **Readiness Legend:**
-   - 🟢 **PILOT_VALIDATED**: Core assumption verified by pilot experiment
-   - 🟡 **PILOT_PENDING**: Method designed, pilot experiment defined but not yet run
-   - 🔴 **HYPOTHESIS_ONLY**: Observation chain exists but no validation yet
+   **Readiness Legend (auto-assigned from expert panel verdict — do NOT override manually):**
+   - 🟢 **PILOT_VALIDATED**: Core assumption verified by pilot experiment [Full Mode only]
+   - 🟡 **PANEL_APPROVED**: Expert panel PASS (all 4 experts approve or re-review PASS)
+   - 🟠 **PANEL_REVISE**: Expert panel REVISE and revision done but NOT re-reviewed
+   - 🔴 **HYPOTHESIS_ONLY**: Observation chain exists but no expert panel approval yet
+   
+   IMPORTANT: Readiness is determined by expert panel verdict, not by critic score.
+   An idea that received REVISE from the panel and was revised but NOT re-reviewed
+   gets 🟠 (not 🟡). Only ideas with explicit PASS from panel (or PASS on re-review)
+   get 🟡. Never mark an idea 🟢 unless a pilot experiment was actually run.
 
    ### T1: 肯定能行 (Guaranteed — 有历史先例/数学保证)
 
