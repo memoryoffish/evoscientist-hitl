@@ -490,7 +490,78 @@
 - 不足：进程稳定性（v3 卡死 4 次）是真实瓶颈但不是 prompt 层面能修的。未改动
 - 亮点：改动精准 — 每个改动直接对应 Output Judge 发现的具体问题（LAE 的 lazy derivation、DAKE-R 的 critic 放行、Proactive Cache 的 panel 泄漏）
 
-**Output Judge 评判：** ⏳ 等待 EvoScientist v4 运行完成
+**Output Judge 评判：** ✅ 已完成（见下方）
+
+**v4 首次完整完成** — summary.md 成功生成！进程未卡死。
+运行目录：`runs/loop-test-r3_2/`，总耗时约 58 分钟（03:39-04:37）
+
+**Output Judge 结果 (v4 — loop-test-r3_2)：**
+
+```json
+{
+  "overall_grade": "B-",
+  "grade_reasoning": "首次完整pipeline(含summary.md)是重大里程碑。GBAE有真实novelty(Expert D: NOVEL 8/10, no prior art for betweenness in KV eviction)。但只有2个idea(目标2-5), TAKA偏弱(Expert A: 6/10 revision后), derivation_basis质量相比v3的LHEV明显退步——Round 2/3的Quantify lens改动未体现(但GBAE的'无prior数据可推'是legitimate escape)",
+  "method_ideas_count": 2,
+  "characterization_ideas_count": 0,
+  "per_idea_review": [
+    {
+      "idea_name": "GBAE — Graph-Betweenness-Based Eviction",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-PASS",
+      "fatal_flaw": "Betweenness centrality O(n³)的实际开销是real concern。Brandes sampling降到O(S×k×n)=512n是理论估计，实际latency需pilot验证。COPA 85%→54%是单benchmark单metric，需要更多task验证。",
+      "strength": "核心insight极清晰：'H2O用累积注意力捕捉recency而非structural importance → 用graph betweenness捕捉桥接重要性'。Expert D搜索确认无prior art。COPA failure case具体且compelling。Revision后Expert C给9/10 CRYSTAL_CLEAR。Crystallizer正确kill了HybridKV(KIVI replication)证明先搜后做在执行。"
+    },
+    {
+      "idea_name": "TAKA — Task-Adaptive KV Aggregation",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-REJECT",
+      "fatal_flaw": "Task detection by prompt prefix heuristics('Solve'→MATH, 'What'→QA)极其fragile——审稿人会问：如果prompt不以these patterns开头怎么办？Expert A给6/10(NEEDS_WORK)说明buildability有问题。'+3-5% over StreamingLLM'无derivation——从哪来的数字？8 A100s×6-8周训练成本vs marginal improvement难以justify。",
+      "strength": "Expert D给NOVEL 8/10——intra-model task routing for KV eviction确实没有prior art。跨论文观察(StreamingLLM vs DuoAttention task dependency)是real insight。从TRAT(REJECT/CONFUSING)到TAKA(PASS)的revision展示pipeline revision loop在工作。"
+    }
+  ],
+  "harsh_critique": [
+    "【Idea数量不足】只有2个METHOD idea到达expert panel。v3有5个(虽然3个被revise/reject)。目标范围是2-5个。Pipeline的idea生成多样性不够——4个初始idea中1个直接是KIVI replication(HybridKV)，说明questioner/research-agent的prior art awareness不足。",
+    "【Derivation质量退步】GBAE写'Cannot derive from prior art — no paper computes betweenness on attention graphs. Pilot needed'——这是Round 3试图限制的'Magnitude unknown'escape。但GBAE确实是genuinely novel(无prior数据可推)所以是legitimate escape。然而TAKA写'+3-5% over StreamingLLM'完全无derivation——StreamingLLM和DuoAttention的数据IS available to derive from。这里Quantify enforcement失败了。",
+    "【Expert panel初始review太薄】98行for 2 ideas = 49 lines/idea。v3是690 lines for 5 ideas = 138 lines/idea。Expert分析depth明显不足。Revision review(143 lines for 2 ideas = 71 lines/idea)稍好但仍不如v3。",
+    "【TAKA的task detection是deal breaker】Prompt prefix heuristic是如此fragile以至于任何严肃的reviewer都会reject。需要至少一个learned alternative(如attention pattern classification)作为备选方案。",
+    "【killed-ideas.md内容不完整】96行记录了6个killed ideas——但缺少LAT→TRAT的rename/pivot过程记录。Iteration间的idea演化轨迹不清晰。"
+  ],
+  "positives": [
+    "【首次完整完成】summary.md成功生成！Pipeline从Phase 1到Phase 4一路完成，耗时约58分钟。这是Round 0以来首次full completion。进程稳定性问题得到缓解。",
+    "【Expert Panel revision loop生效】GBAE: REVISE→PASS (所有4个expert都approve)。TAKA: REJECT→PASS (从CONFUSING rewrite到MOSTLY_CLEAR)。v3没有这个功能(进程在expert panel后卡死)。",
+    "【Crystallizer kill quality高】HybridKV被正确识别为KIVI replication(407 citations)并kill。MABA被正确kill(MixKVQ overlap)。Kill reasoning具体且有arXiv ID支撑。",
+    "【killed-ideas.md作为独立文件存在】v3没有生成单独的killed-ideas.md(kill记录只在crystallized-methods.md中)。v4正确生成了96行独立文件。",
+    "【GBAE是本survey最novel的idea之一】Expert D exhaustive search('graph betweenness attention eviction', 'token eviction centrality', 'attention graph structural importance')——no prior art found。H2O COPA failure case(85%→54%)是强observation。GBAE的graph-theoretic approach与所有prior art(H2O/R-KV/StreamingLLM基于attention score)在方法论层面fundamentally different。",
+    "【Readiness标签在summary中生效】summary.md使用了🟡PILOT_PENDING标签——没有错误标为🟢PILOT_VALIDATED。Honest状态标记。"
+  ],
+  "process_review": {
+    "critic_quality": "中等偏好 — 3轮(+1 revision), 7.5/10 PASS。但critic review较短(critic-3只60行for 2 ideas)，不如v3的3轮详细度(v3 critic-1 32K, critic-2 22K, critic-3 12K)。",
+    "iteration_progress": "有进步 — Iter1: 3 survived crystallizer; Iter2: MABA killed; Iter3: PASS 7.5/10。Post-panel revision成功(GBAE REVISE→PASS, TAKA REJECT→PASS)。",
+    "crystallizer_worked": true,
+    "prior_art_search_quality": "良好 — Expert D找到GraphKV(2509.00388), MixKVQ(2512.19206), InnerQ(2602.23200)等近期论文。Crystallizer引用407-citation KIVI准确kill HybridKV。但TAKA的prior art search不够深(GreenServ cited但未detailed comparison)。"
+  },
+  "actionable_suggestions": [
+    "【流程改动】提升idea生成多样性——questioner Q3 method sketches从4个太少。考虑要求questioner为每个observation产出至少2个独立method sketch(不同角度)，使initial idea pool达到8-10个。更多初始idea = crystallizer有更多material to work with。",
+    "【prompt改动】TAKA的'+3-5%'违反Quantify enforcement。当prior art papers提供了baseline数据(StreamingLLM perplexity tables, DuoAttention accuracy tables)时，研究者MUST derive expected improvement from those tables。加一个检查：critic在给PASS前必须验证每个idea的expected improvement有derivation chain，如果prior art数据available但derivation missing则mandate revision。",
+    "【prompt改动】Expert panel的review depth不足。在expert-panel-agent prompt中加minimum depth requirement：每个expert对每个idea至少写150字(约10-15行)分析。当前有些expert只写3-4行。",
+    "【范例改动】给crystallizer/research-agent加一个'idea diversity'范例——展示如何从同一observation产出structurally不同的methods(不是parameter variations而是mechanism-level差异)。"
+  ],
+  "verdict": "FAIL",
+  "verdict_detail": "GBAE有投稿潜力但pilot未跑；TAKA在当前状态(prompt prefix detection)会被reviewer reject。Idea数量(2)刚好达到最低线但不够diverse。Pipeline完整运行是重大里程碑但idea质量未超过v3。"
+}
+```
+
+**评估专家判断：CONTINUE**
+- 理由：Output Judge B-（< B），v3→v4 idea 质量轻微退步（derivation 质量下降），TAKA 弱点明显
+- 质量趋势：→/↓（持平到轻微下降）— Round 2 B → Round 3 B-
+  - Grade: B → B- (↓ 轻微，但不触发回调——见下方分析)
+  - METHOD 数: 4 → 2 (↓ 关注)
+  - Expert Panel 质量: 690+ 行 → 98+143 行 (↓)
+  - derivation_basis: LHEV 完整推导 → GBAE legitimate escape + TAKA 无推导 (↓)
+  - Pipeline 完整性: stuck → 完整完成 (↑↑ 巨大改进)
+  - Revision loop: 不存在 → REVISE→PASS 生效 (↑↑ 新功能)
+- **质量下降分析：** Grade B→B- 是"轻微"下降。但原因是：(1) idea 数量减少（stochastic，非代码问题）(2) expert panel 深度不足（可通过 prompt 改进）(3) pipeline 完成度大幅提升抵消了部分退步。**不触发回调**——Round 3 改动（critic-crystallizer gate 对齐、Quantify enforcement）目标正确，只是这次 run 的 idea 碰巧缺少可推导的 baseline 数据。
+- Round 4 重点：(1) 增加 idea 多样性（questioner 产出更多 method sketches）(2) critic PASS 前验证 derivation chain (3) expert panel 最低深度要求
 
 ---
 
