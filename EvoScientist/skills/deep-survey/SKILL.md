@@ -214,7 +214,11 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
 
 2. **Send to questioner-agent** — for each observation, questioner generates:
    - 3+ probing questions (each with hypothesis + experiment design)
-   - At least 1 question that leads to a method sketch
+   - At least 2 questions that lead to method sketches (from DIFFERENT angles —
+     e.g., one signal-based method and one architecture-based method, not two
+     variations of the same mechanism). More initial method sketches = more
+     material for the crystallizer to work with. Aim for 6-10 total method
+     sketches across all observations.
    - Falsification criteria (what would disprove the hypothesis)
 
 3. **Filter questions** — keep only questions where:
@@ -287,6 +291,13 @@ for iteration in 1..5:
     2. Send crystallized ideas to **critic-agent**
        - Critic evaluates: novelty, depth, method novelty, actionability, cross-insight
        - Critic can now READ papers via parse_paper_pdf to verify prior art claims
+       - **Derivation check (before PASS):** For each idea's expected_improvement,
+         verify that a derivation chain exists. If the idea cites prior art tables/figures
+         in closest_prior_art, the derivation MUST reference those tables to derive the
+         expected number. "Magnitude unknown — pilot needed" is only acceptable when
+         NO cited paper provides relevant baseline data. If derivation is missing but
+         derivable, mandate REVISE with specific demand: "Derive expected improvement
+         from [Paper X Table Y]."
        - Critic returns JSON verdict: PASS / REVISE / FAIL / PIVOT
     
     3. Verdict handling:

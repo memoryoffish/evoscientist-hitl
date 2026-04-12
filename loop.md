@@ -565,6 +565,34 @@
 
 ---
 
+### Round 4: Idea 多样性 + Critic derivation gate + Expert panel 深度（代码已完成，等待产出验证）
+
+**挑剔专家发现：** 3 个问题（基于 Output Judge 反馈）
+1. Idea 生成多样性不足 — 只有 4 个初始 idea 到达 crystallizer（其中 1 个直接是 KIVI replication）。Questioner 产出的 method sketches 太少，crystallizer 缺乏 material
+2. TAKA 的 "+3-5% over StreamingLLM" 无 derivation — critic 在 PASS 前未验证 derivation chain 是否存在，Quantify enforcement 在 critic 层面无 gate
+3. Expert panel review 深度不足 — 98 行 for 2 ideas（49 lines/idea），远低于 v3 的 690 行 for 5 ideas（138 lines/idea）。有些 expert 只写 3-4 行
+
+**方案专家选出：** 3 个改动（P0: 1,2 | P1: 3）
+
+| 优先级 | 问题 | 改动 |
+|--------|------|------|
+| P0 | Idea 多样性不足 | SKILL.md Phase 2.5 questioner：要求至少 2 个 method sketches 来自不同角度（signal-based vs architecture-based），目标 6-10 total sketches |
+| P0 | Critic 缺 derivation gate | SKILL.md Phase 3 critic：PASS 前必须验证 expected_improvement 有 derivation chain。如果 prior art 数据可用但 derivation 缺失，mandate REVISE |
+| P1 | Expert panel 太薄 | subagent.yaml expert-panel-agent：每个 expert 每个 idea 至少 150 字（10-15 行）分析。禁止 3 行 one-liner |
+
+**代码专家执行：** 2 个文件
+- `EvoScientist/skills/deep-survey/SKILL.md` — (1) Phase 2.5 questioner 多样性要求 (2) Phase 3 critic derivation check before PASS
+- `EvoScientist/subagent.yaml` — expert-panel-agent 加 Minimum Review Depth 段
+
+**评估专家判断：** 等待 Output Judge
+
+**总结：**
+- 本轮核心改进：增加 idea 初始多样性（更多 method sketches）+ 在 critic 层面加 derivation gate（不只靠 Quantify lens prompt）+ 提升 expert panel 分析深度
+- 不足：尚无实际产出验证。这些改动能否让模型产出 6-10 个 method sketches 并在 critic PASS 前验证 derivation，需要跑一次验证
+- 亮点：3 个改动互相配合 — 更多初始 idea（questioner 多样性）→ crystallizer 有更多 material → 更严格的 derivation gate（critic）→ 更深入的 expert 分析（panel depth）
+
+---
+
 ## 产出评判专家（Output Judge）
 
 ### 角色定义

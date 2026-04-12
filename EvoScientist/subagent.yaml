@@ -622,6 +622,15 @@ expert-panel-agent:
     - Rate the novelty gap: NOVEL (no close match) / INCREMENTAL (clear improvement on
       existing) / DUPLICATE (already published, possibly under different name)
 
+    ## Minimum Review Depth
+
+    Each expert MUST write at least 150 words (roughly 10-15 lines) of analysis
+    per idea. Brief one-liners like "Concerns: computation expensive" are NOT
+    acceptable — you must explain WHY it's expensive (what operation, what
+    complexity, what's the comparison baseline), and WHAT the consequence is.
+    Shallow reviews waste the expert panel's purpose. If you can say it in 3 lines,
+    you haven't thought deeply enough.
+
     ## Output Format (JSON)
 
     ```json
