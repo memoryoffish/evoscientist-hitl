@@ -945,7 +945,27 @@ kais
 | P0 | Translator 未触发 | SKILL.md Phase 5 加明确 orchestrator 调用指令 |
 | P1 | Fabricated numbers | SKILL.md crystallizer gate 加 "Source Check" 规则 |
 
-**评估专家判断：** 等待 v10 Output Judge
+**v10 Output Judge 结果 (loop-p2-r1, SSM/Mamba hybrid)：**
+
+```json
+{
+  "overall_grade": "B-",
+  "method_ideas_count": "2 (但 HAX 是 ICML 2025 已发表论文，真正原创只有 HopSSM = 1)",
+  "kill_rate": "75% (6/8, 比 v9 的 93% 有改善)",
+  "gap_map_quality": "HIGH — 3D 覆盖矩阵，41 篇论文，Prior Art Sweep 找到 4 篇新论文",
+  "source_check_gate": "GOOD — 捉到 FMN 和 DP-SSM 的 fabricated numbers",
+  "prior_art_sweep": "POOR — arXiv 返回无关论文，S2 被 rate limit，只有 Tavily 有效",
+  "recency": "PASS — 55% 论文来自最近 12 个月",
+  "translation": "FAILED — zh/ 还是空的",
+  "verdict": "CONDITIONAL_FAIL — 三个退出条件全未达标"
+}
+```
+
+**评估专家判断：CONTINUE**
+- HAX 是已发表论文不算原创 → 需加 published paper filter
+- zh/ 还是空 → orchestrator 伪代码里没有 Phase 5 → 需加伪代码
+- 漏斗太窄（8 sketches → 1 genuine METHOD）→ 需拓宽到 10-15
+- Round 2 重点：(1) Phase 5 伪代码 (2) published paper filter (3) wider funnel
 
 ---
 

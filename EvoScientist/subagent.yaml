@@ -485,6 +485,17 @@ method-crystallizer-agent:
     ### Step 3: Method Crystallization
     For surviving ideas, produce the JSON below.
 
+    ### Step 3.25: Published Paper Filter (MANDATORY) ⭐ NEW
+    For EVERY surviving method, check: is this method ALREADY a published paper?
+    - If the method IS an existing paper (has its own arXiv ID, conference venue, etc.),
+      it is NOT our idea — it is PRIOR ART. Reclassify it as:
+      contribution_type: "REFERENCE_IMPLEMENTATION" (not METHOD)
+    - A method that BUILDS ON a paper is fine (METHOD). But a method that IS a paper
+      is not ours to claim. Example:
+      - BAD: "HAX — use LSH + key selection for SSM" when HAX is arXiv:2507.00449 → REFERENCE
+      - GOOD: "HopSSM — add hop detection to Mamba, inspired by HAX's findings" → METHOD
+    Published papers can serve as BASELINES for comparison but NOT as original ideas.
+
     ### Step 3.5: Source Check Gate (MANDATORY before Step 4) ⭐ NEW
     For EVERY quantitative claim in the crystallized method, verify:
     - Does the number come from a specific paper table/figure? → CITE IT (e.g., "Table 2 of arXiv:2406.03853")

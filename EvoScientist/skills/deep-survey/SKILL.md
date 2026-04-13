@@ -322,8 +322,10 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
    - At least 2 questions that lead to method sketches (from DIFFERENT angles —
      e.g., one signal-based method and one architecture-based method, not two
      variations of the same mechanism). More initial method sketches = more
-     material for the crystallizer to work with. Aim for 6-10 total method
-     sketches across all observations.
+     material for the crystallizer to work with. Aim for **10-15** total method
+     sketches across all observations. More initial sketches = higher chance
+     of 2+ surviving the crystallizer. v9 had 10 sketches → 1 METHOD; v10 had
+     8 sketches → 1 genuine METHOD. We need a wider funnel.
    - **Gap targeting requirement:** Each method sketch MUST cite which gap-map
      cell(s) it addresses (e.g., "targets ❌ at [Axis1=X, Axis2=Y]"). Sketches
      that cannot point to a specific gap cell should be deprioritized or dropped.
@@ -616,6 +618,39 @@ while iteration < 5:
 
 # After loop ends, save killed ideas for cross-survey memory
 save_to(f"/artifacts/{topic}-survey/killed-ideas.md", killed_ideas_log)
+
+# ─── Phase 3.5 → Phase 4 → Phase 5 follow after this loop ───
+# See sections below for expert panel, synthesis, and translation.
+# IMPORTANT: Phase 5 (translation) is MANDATORY — do NOT skip it.
+# The orchestrator MUST call translator-agent after summary.md is written.
+# If translator-agent is unavailable, write a minimal Chinese summary manually.
+```
+
+### Phase 5 Orchestrator Pseudocode (MANDATORY — runs after Phase 4)
+
+```
+# Phase 5: Translation — MUST run after summary.md and killed-ideas.md exist
+files_to_translate = [
+    f"/artifacts/{topic}-survey/summary.md",
+    f"/artifacts/{topic}-survey/killed-ideas.md",
+]
+
+for file_path in files_to_translate:
+    if file_exists(file_path):
+        translated = delegate_to(translator-agent, {
+            "task": f"Translate {file_path} to Chinese",
+            "content": read(file_path),
+            "instructions": "Translate to Chinese. Keep technical terms in English "
+                           "with Chinese annotation in parentheses on first occurrence. "
+                           "Do NOT modify content — only translate."
+        })
+        zh_path = file_path.replace(f"/artifacts/{topic}-survey/",
+                                     f"/artifacts/{topic}-survey/zh/")
+        save_to(zh_path, translated)
+
+# Verify zh/ directory is non-empty
+assert len(list_files(f"/artifacts/{topic}-survey/zh/")) > 0, \
+    "Phase 5 FAILED: zh/ directory is empty. Translation did not run."
 ```
 
 ---
