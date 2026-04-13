@@ -760,6 +760,31 @@ An idea that only its author can understand is not publishable.
 
 ---
 
+## Phase 5: Translation (after Phase 4 complete)
+
+**Goal:** 将所有产出翻译为中文，方便阅读。
+
+**重要：Phase 5 在 Phase 4 全部完成后才运行。不参与 idea 生成/评审流程。**
+
+### Steps
+
+1. 将以下文件发送给 **translator-agent** 翻译：
+   - `summary.md`（必须）
+   - `killed-ideas.md`（必须）
+   - `report.md`（如果存在）
+
+2. 翻译结果保存到 `/artifacts/{topic}-survey/zh/` 目录：
+   - `/artifacts/{topic}-survey/zh/summary.md`
+   - `/artifacts/{topic}-survey/zh/killed-ideas.md`
+   - `/artifacts/{topic}-survey/zh/report.md`
+
+3. 翻译规则（translator-agent 内置，orchestrator 不需要额外指定）：
+   - 专业术语保留英文，首次出现括号标注中文
+   - 代码块、公式、arXiv ID、表格数值不翻译
+   - 不修改内容，只翻译
+
+---
+
 ## Tips for the Orchestrator
 
 - **Mode check:** At the start of the survey, confirm Lite or Full mode with the user.

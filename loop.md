@@ -1,26 +1,36 @@
-# EvoScientist 框架改进 Loop
+# EvoScientist 框架改进 Loop (Phase 2)
 
-## 目标
+## 当前目标
 
-给定一个研究方向，框架在 2-4 小时内产出 **2-5 个方法级 idea**，每个带完整的：
-- 观察链（跨论文矛盾/反直觉现象 → WHY → 假说）
-- 方法描述（具体的技术方案，不是"测量 X"）
-- 最近 prior art 对比（closest paper + 本质区别）
-- 实验方案（数据集、baseline、指标、预期数字）
-- [Full Mode] pilot 验证（<50 行代码验证核心假设）
+上一轮 Loop（Phase 1, Round 0-7）解决了 **"产出 METHOD idea"** 的问题，Pipeline 从 0 METHOD 提升到 B+ 级别产出。但暴露了新瓶颈：
 
-其中至少 1 个经过 pilot 验证核心假设成立。用户拿到后判断哪个值得投入，去跑完整实验。
+**核心问题：每次只产出 0-1 个 PASS idea，从未达到 2-5 个目标。**
 
-## 改进前 vs 改进后对比
+原因分析：
+1. **Idea 生成策略是"先提再查"**——提出 idea → 查 prior art → 被 kill。10 个里 7-8 个死在 prior art 前面，浪费大量 token
+2. **未验证 pipeline 通用性**——8 轮全在 KV cache compression 领域，不知道换领域是否还能 B+
+3. **产出全英文**——用户需要中文版本
 
-| 维度 | 改进前 | 改进后 |
-|------|--------|--------|
+### 本轮改善重点
+
+| 改善方向 | 具体目标 | 预期效果 |
+|----------|---------|---------|
+| **Gap Detection 前置化** | Phase 2 先画 prior art coverage map，找空白区域，再针对空白设计 idea | 减少被 prior art kill 的浪费（从 70% kill → <50%） |
+| **换领域测试** | 在完全不同的领域（如 SSM/agent memory/diffusion）跑一次 | 验证 pipeline 通用性 |
+| **翻译官** | Phase 5 translator-agent 把产出翻译成中文 | 用户可读 |
+
+### Phase 1 成果回顾（Round 0-7）
+
+详见 [loop/README.md](loop/README.md) — 14 个结构性改进，peak B+。
+
+| 维度 | Phase 1 前 | Phase 1 后 |
+|------|-----------|-----------|
 | Idea 类型 | characterization（测 variance、验 PCA） | METHOD 类型，带具体技术方案 |
 | Prior art | 搜标题判断 | 读论文方法章节判断 |
 | 停止条件 | critic 打分 ≥7（主观） | checklist gate（必须有 METHOD 类 idea） |
 | 死方向处理 | 在同一方向空转 5 轮 | PIVOT 机制，第 2 轮无 METHOD 就换方向 |
-| 验证 | 纯文本辩论 | [Full Mode] code-agent 跑 pilot 实验 |
 | method 转化 | Phase 2.75 容易被跳过 | crystallizer 并入 critic loop，每轮强制执行 |
+| 产出语言 | 仅英文 | 英文 + 中文翻译（Phase 5） |
 
 ## 改进 Loop 架构
 
