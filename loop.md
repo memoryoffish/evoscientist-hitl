@@ -906,7 +906,46 @@ kais
 - Method sketches 有明确的 gap 对应关系，critic 可以更精准评估
 - 新领域跑一次验证泛化能力
 
-**评估专家判断：** 等待 Output Judge
+**v9 Output Judge 结果 (loop-p2-r0, speculative decoding)：**
+
+```json
+{
+  "overall_grade": "B-",
+  "grade_reasoning": "1个METHOD idea (BWDT) 通过4/4 expert panel，但自认 incremental（Expert D: 6/10 novelty）。Gap map 结构好但初始漏了5篇近期论文，导致前2轮瞄准假空白。Kill rate 93% 反而比 Phase 1 的 70-80% 更高。",
+  "method_ideas_count": 1,
+  "characterization_ideas_count": 0,
+  "gap_map_quality": "B+ — 3轴覆盖矩阵结构优秀，但初始文献搜索不全（漏 ReSpec, RASD, SAGE, ASDT, CAS-Spec）",
+  "gap_map_impact": "Mixed — 方向正确但初始不准导致前2轮浪费。修正后帮助BWDT定位。",
+  "kill_rate": "93% (1/15+ survived) — 比 Phase 1 baseline 70-80% 更高",
+  "translation": "FAILED — zh/ 目录为空，translator 未触发",
+  "verdict": "PASS (with reservations)"
+}
+```
+
+**评估专家判断：CONTINUE**
+- Gap map 结构对但初始文献搜索不全 → 需要前置 prior art sweep
+- Kill rate 不降反升 → gap map 给了错误信心
+- 翻译未运行 → 需修复
+- Round 1 重点：(1) prior art 前置搜索 (2) 修复 translator (3) 早期 fabricated numbers 检测
+
+---
+
+### Phase 2 Round 1: Prior Art 前置搜索 + Translator 修复 + 数字验证 Gate（代码实施中）
+
+**Output Judge 诊断的 3 个核心问题：**
+1. Gap map 构建前文献搜索不够全（漏 5 篇 2025 论文）→ 假空白导致前 2 轮浪费
+2. zh/ 翻译未运行 → Phase 5 translator 未被 orchestrator 触发
+3. MathSpec fabricated numbers 过了 crystallizer 2 轮才被 catch → 需早期检测
+
+**改动方案：**
+
+| 优先级 | 问题 | 改动 |
+|--------|------|------|
+| P0 | 文献搜索不全 | SKILL.md Phase 2.25 前加 "Prior Art Sweep" 步骤：构建 gap map 前先跑一轮全面搜索 |
+| P0 | Translator 未触发 | SKILL.md Phase 5 加明确 orchestrator 调用指令 |
+| P1 | Fabricated numbers | SKILL.md crystallizer gate 加 "Source Check" 规则 |
+
+**评估专家判断：** 等待 v10 Output Judge
 
 ---
 

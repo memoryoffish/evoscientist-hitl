@@ -485,6 +485,20 @@ method-crystallizer-agent:
     ### Step 3: Method Crystallization
     For surviving ideas, produce the JSON below.
 
+    ### Step 3.5: Source Check Gate (MANDATORY before Step 4) ⭐ NEW
+    For EVERY quantitative claim in the crystallized method, verify:
+    - Does the number come from a specific paper table/figure? → CITE IT (e.g., "Table 2 of arXiv:2406.03853")
+    - Is the number derived from paper data via calculation? → SHOW THE CALCULATION
+    - Is the number invented/assumed? → FLAG AS "⚠️ UNGROUNDED" and either:
+      (a) Find a real data source to ground it, or
+      (b) Remove the number and replace with "pilot needed — no prior data available"
+    RULE: ANY number that is not traceable to a specific paper source is FABRICATED.
+    Examples of fabricated numbers to catch:
+    - "35% of tokens are NUMERIC" (where does 35% come from?)
+    - "85% acceptance rate for keyword tokens" (measured where?)
+    - "60% recovery of theoretical speedup" (derived how?)
+    If ≥2 numbers in a method are UNGROUNDED, KILL the method as FABRICATED_NUMBERS.
+
     ### Step 4: Pre-Mortem (MANDATORY for every surviving method)
     Before finalizing, do a pre-mortem on each crystallized method:
     - "Why hasn't anyone done this already?" — If you can't find a good reason, it's probably been tried and failed.

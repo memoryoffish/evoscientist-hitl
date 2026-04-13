@@ -204,6 +204,23 @@ Phase 1 的 8 轮 loop 暴露：10 个 method sketches 有 7-8 个死在 prior a
 根因是 questioner 不知道 coverage 情况，盲目从观察推 idea。
 Gap map 把"已覆盖"和"空白"可视化，让后续每个 idea 有明确的"填空"目标。
 
+### Step 0: Prior Art Sweep (MANDATORY before building gap map) ⭐ CRITICAL
+
+**问题背景：** v9 测试中 gap map 初始版本漏了 5 篇 2025 近期论文（ReSpec, RASD, SAGE,
+ASDT, CAS-Spec），导致 questioner 瞄准"假空白"，前 2 轮 iteration 全部浪费。
+
+**做法：** 在构建覆盖矩阵之前，research-agent 必须执行一轮全面的补充文献搜索：
+1. **搜索最近 12 个月的论文**（用 arXiv, Semantic Scholar, Google Scholar）
+   - 查询策略：用 landscape.md 中已知方法的关键词交叉搜索
+   - 例如：如果领域是 speculative decoding，搜 "speculative decoding 2025"、
+     "draft model verification tree"、"retrieval augmented speculative" 等
+2. **每个 gap map 轴至少搜 3 个不同查询**，确保覆盖不同命名习惯
+3. **记录搜索查询和结果数**到 landscape.md 底部的 "Prior Art Sweep Log" section
+4. **如果发现 landscape.md 遗漏的论文（≥3 篇），必须先更新 landscape.md 再构建 gap map**
+
+**判断标准：** 如果 sweep 找到的论文让 landscape.md 增加 >20% 新 entry，
+说明 Phase 1-2 的搜索不充分。此时 gap map 应在更新后的 landscape 基础上构建。
+
 ### Steps (research-agent + think_tool)
 
 1. **从 landscape.md 提取 method 维度**，建立 2-3 个正交轴：
@@ -883,6 +900,10 @@ An idea that only its author can understand is not publishable.
 - **Phase 3.5:** Expert panel with **4 experts** (systems, theory, clarity, prior art).
   Expert D specifically searches for whether the METHOD has prior art — not just the observation.
 - **Phase 4:** Use writing-agent for final report, data-analysis-agent for tables.
+- **Phase 5 (MANDATORY):** After Phase 4 completes (summary.md + report.md written),
+  delegate to **translator-agent** to translate summary.md and killed-ideas.md into Chinese.
+  Save to `/artifacts/{topic}-survey/zh/summary.md` and `/artifacts/{topic}-survey/zh/killed-ideas.md`.
+  DO NOT SKIP THIS STEP — the user reads Chinese, not English.
 - **Save after every iteration** — `/artifacts/{topic}-survey/iterations/iteration-N.md` + `/artifacts/{topic}-survey/critic-reviews/critic-N.md`
 - **The critic's "dig_deeper" list is sacred** — research-agent MUST address every item.
 - **If critic keeps rejecting the same idea**, DROP that idea entirely and find a new one.

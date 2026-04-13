@@ -29,3 +29,12 @@ Gap Map 让 questioner 在提 idea 之前就看到 prior art 全貌，精准对�
 - Kill rate 从 70-80% 降到 40-50%
 - Method sketches 质量提升（每个有明确 gap 对应关系）
 - Pipeline 从"大量提→大量杀"变为"精准提→精细打磨"
+
+## 实际效果 (v9 — speculative decoding)
+
+- **Grade: B-** | 1 METHOD (BWDT) | 4/4 Expert PASS (after REVISE)
+- **Gap map 结构好**：3 轴覆盖矩阵，48% 空白，7 个排好优先级的 gap
+- **Gap targeting 生效**：questions.md 100% 引用 gap cells
+- **但初始文献搜索漏了 5 篇论文** → 前 2 轮瞄准假空白 → kill rate 93%（反而更高）
+- **zh/ 翻译未运行** → translator 未被触发
+- **结论：方向对但执行有缺陷，需要 Round 1 修复**
