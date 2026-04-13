@@ -219,6 +219,11 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
      variations of the same mechanism). More initial method sketches = more
      material for the crystallizer to work with. Aim for 6-10 total method
      sketches across all observations.
+   - **Paradigm diversity requirement:** Method sketches MUST span at least 3
+     different paradigms (e.g., quantization, eviction, architecture, training,
+     system/pipeline). If all sketches are variants of the same paradigm
+     (e.g., 4 different quantization routing strategies), force at least 2
+     sketches from orthogonal paradigms before proceeding.
    - Falsification criteria (what would disprove the hypothesis)
 
 3. **Filter questions** — keep only questions where:
@@ -323,6 +328,24 @@ for iteration in 1..5:
     
     Key: critic's "dig_deeper" list becomes research-agent's TODO for next iteration
     Key: method-crystallizer runs EVERY iteration, not as a separate phase
+    
+    **Early Kill Protocol (avoid wasting iterations on thin-novelty ideas):**
+    - After iteration 2, critic MUST tag each idea as NOVEL, INCREMENTAL, or THIN.
+      Tag based on: Does the idea have a mechanism insight, or is it "combine A+B
+      with learned weights"? INCREMENTAL = valid but thin novelty.
+    - After iteration 3: any idea still tagged INCREMENTAL → auto-kill. Log to
+      killed-ideas with reason "novelty did not improve after 3 iterations."
+      Rationale: HIM-style ideas consume 5+ iterations of revision only to be
+      rejected at expert panel. Kill early, invest tokens in new ideas instead.
+    - Exception: If the INCREMENTAL idea has a validated pilot (Full Mode), keep it.
+    
+    **Panel Funnel Rule (send more ideas to expert panel):**
+    - The checklist gate (score ≥ 6) determines when the critic loop STOPS.
+    - But which ideas go to expert panel is separate: send ALL ideas that are
+      METHOD type AND survived crystallizer AND have critic score ≥ 5.0 (not 6.0).
+    - Minimum: send at least the top 3 surviving ideas to expert panel, even if
+      only 1-2 meet the full checklist gate. More ideas in panel = more chances
+      for a PASS. The panel itself is the quality filter, not the critic score.
     
     5. **MANDATORY: Save iteration snapshot** after EACH iteration completes:
        - Save to `/artifacts/{topic}-survey/iterations/iteration-{N}.md`
@@ -669,7 +692,30 @@ An idea that only its author can understand is not publishable.
    - 论文关键图表: [figures/](figures/)
    ```
 
-3. **Compile detailed report.md** — to `/artifacts/{topic}-survey/report.md`:
+3. **Generate killed-ideas.md** — to `/artifacts/{topic}-survey/killed-ideas.md`:
+   Compile ALL killed ideas from every stage into one standalone file:
+   ```
+   # Killed Ideas Log
+   
+   ## Crystallizer Kills (Phase 3)
+   | Idea | Kill Reason | Prior Art (if applicable) | Iteration |
+   
+   ## Critic Kills (Phase 3 iterations)
+   | Idea | Kill Reason | Final Score | Iterations Survived |
+   
+   ## Early Kills (INCREMENTAL tag, iteration 3+)
+   | Idea | Reason | Novelty Tag History |
+   
+   ## Expert Panel Rejects (Phase 3.5)
+   | Idea | Panel Verdict | Key Expert Concern |
+   
+   ## Lessons Learned
+   - [pattern]: Why these ideas failed — what to avoid in future surveys
+   ```
+   This file is essential for audit trail and for the user to understand WHY
+   ideas were removed. Do NOT skip this step.
+
+4. **Compile detailed report.md** — to `/artifacts/{topic}-survey/report.md`:
    ```
    # {Topic} Deep Survey Report
    > Generated: {date}

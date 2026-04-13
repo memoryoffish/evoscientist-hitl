@@ -786,6 +786,35 @@
 
 ---
 
+### Round 7: 拓宽漏斗 + 早期 kill + killed-ideas.md（代码已完成，等待产出验证）
+
+**挑剔专家发现：** 4 个问题（基于 Output Judge 反馈）
+1. Pipeline 漏斗太窄 — 10 sketches → 4 crystallizer → 2 panel → 1 PASS。v7 的 ContrastiveDecouple critic 给 5.5 但没进 panel。需要更多 idea 进入 panel
+2. HIM 式 token 浪费 — HIM 从 iteration-1 到 re-review 经历 5+ 轮修改最终被 reject。Expert D 早在初审就说 INCREMENTAL，但没有早期 kill 信号
+3. killed-ideas.md 独立文件缺失 — Kill 信息分散在 crystallized-methods.md 和 summary T4 表中
+4. Questioner paradigm 多样性不足 — 10 sketches 中多个是同一 paradigm 变体（多个 quantization routing）
+
+**方案专家选出：** 4 个改动（P0: 1,2 | P1: 3,4）
+
+| 优先级 | 问题 | 改动 |
+|--------|------|------|
+| P0 | 漏斗太窄 | SKILL.md Phase 3: Panel funnel rule — 发送所有 score ≥ 5.0 的 METHOD idea 到 panel（至少 top 3），panel 本身是质量过滤器 |
+| P0 | Token 浪费 | SKILL.md Phase 3: Early kill protocol — iteration-2 后 critic 标记 NOVEL/INCREMENTAL/THIN，iteration-3 后 INCREMENTAL 自动 kill |
+| P1 | killed-ideas.md 缺失 | SKILL.md Phase 4: 新步骤 — 从所有阶段汇总 kill 到独立 killed-ideas.md，含 lessons learned |
+| P1 | Paradigm 多样性 | SKILL.md Phase 2.5: 要求 method sketches 跨至少 3 个不同 paradigm |
+
+**代码专家执行：** 1 个文件
+- `EvoScientist/skills/deep-survey/SKILL.md` — 4 处改动：(1) paradigm diversity (2) early kill protocol + panel funnel rule (3) killed-ideas.md generation step
+
+**评估专家判断：** 等待 Output Judge
+
+**总结：**
+- 本轮核心改进：让更多 idea 有机会被 expert panel 评审（拓宽漏斗）+ 避免在 thin-novelty idea 上浪费 iteration（早期 kill）+ 审计轨迹（killed-ideas.md）+ 更多样的初始 idea（paradigm diversity）
+- 不足：尚无实际产出验证。需要跑一次 deep-survey 看这些改动效果
+- 预期效果：v8 应有 2-3 个 idea 进入 expert panel（vs v7 的 2 个），INCREMENTAL idea 在 iteration-3 被 kill 节省 token
+
+---
+
 ## 产出评判专家（Output Judge）
 
 ### 角色定义
