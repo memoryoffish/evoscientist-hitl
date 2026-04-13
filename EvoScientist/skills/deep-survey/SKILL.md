@@ -42,12 +42,12 @@ checklist gate passes or 5 iterations are reached.
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                           ORCHESTRATOR                                   │
 │                                                                          │
-│  Phase 1-2          Phase 2.5              Phase 3 (critic loop)         │
-│  ┌──────────┐    ┌────────────┐   ┌─────────────────────────────────┐  │
-│  │ research- │───▶│ questioner │──▶│  ┌─────────────┐ ┌──────────┐  │  │
-│  │ agent     │    │ (WHY?)     │   │  │ method-     │→│ critic   │  │  │
-│  │ (读论文)  │    │            │   │  │ crystallizer│ │(evaluator)│  │  │
-│  └──────────┘    └────────────┘   │  │ (SO WHAT?)  │ │PASS/REVISE│  │  │
+│  Phase 1-2       Phase 2.25    Phase 2.5        Phase 3 (critic loop)    │
+│  ┌──────────┐   ┌──────────┐ ┌────────────┐ ┌───────────────────────┐  │
+│  │ research- │──▶│ gap-map  │─▶│ questioner │─▶│ ┌───────────┐ ┌────┐│  │
+│  │ agent     │   │ (覆盖矩阵)│ │(WHY?+gap)  │ │ │crystallizer│→│crit││  │
+│  │ (读论文)  │   └──────────┘ │            │ │ │(SO WHAT?)  │ │eval ││  │
+│  └──────────┘                 └────────────┘ │ │kills ≥30%  │ │PASS ││  │
 │                                    │  └─────────────┘ │/FAIL/PIVOT│  │  │
 │                                    │    kills ≥30%     └─────┬────┘  │  │
 │                                    │    characterization  │    │     │  │
@@ -73,7 +73,16 @@ checklist gate passes or 5 iterations are reached.
 │                      │   ├── landscape.md   (knowledge base)     │       │
 │                      │   ├── deep-analysis.md                    │       │
 │                      │   ├── summary.md  ← PRIMARY DELIVERABLE   │       │
-│                      │   └── report.md   (detailed)              │       │
+│                      │   ├── report.md   (detailed)              │       │
+│                      │   └── gap-map.md  (coverage matrix)       │       │
+│                      └──────────────────────────────────────────┘       │
+│  Phase 5                                                                │
+│  ┌──────────────┐                                                       │
+│  │ translator    │◀──── (after Phase 4 complete)                        │
+│  │ (EN→ZH)      │   ┌──────────────────────────────────────────┐       │
+│  │ tech terms    │──▶│ /artifacts/{topic}-survey/zh/             │       │
+│  │ preserved     │   │   ├── summary.zh.md                      │       │
+│  └──────────────┘   │   └── report.zh.md                        │       │
 │                      └──────────────────────────────────────────┘       │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -184,7 +193,70 @@ Separate what goes into KNOWLEDGE BASE vs what goes into DEEP ANALYSIS.
 
 ---
 
-## Phase 2.5: Questioning (after deep reading, before critic loop) ⭐ KEY PHASE
+## Phase 2.25: Gap Map (after deep reading, before questioning) ⭐ NEW
+
+**Goal:** 在提 idea 之前，先画清楚"哪些已经做了、哪些没人做"。
+让 Phase 2.5 的 method sketches 精准对准空白区域，而不是盲目提再被 kill。
+
+### Why This Phase Exists
+
+Phase 1 的 8 轮 loop 暴露：10 个 method sketches 有 7-8 个死在 prior art 面前。
+根因是 questioner 不知道 coverage 情况，盲目从观察推 idea。
+Gap map 把"已覆盖"和"空白"可视化，让后续每个 idea 有明确的"填空"目标。
+
+### Steps (research-agent + think_tool)
+
+1. **从 landscape.md 提取 method 维度**，建立 2-3 个正交轴：
+   - 轴的选择取决于领域。例如：
+     - KV cache: 压缩方式(quantization/eviction/sharing) × 粒度(token/channel/head/layer) × 模态(text/video/multimodal)
+     - SSM: 架构类型(pure SSM/hybrid/attention) × 任务(language/vision/multimodal) × 优化目标(speed/quality/memory)
+   - 每个轴 3-5 个值，总组合数 30-100 格
+
+2. **填表**：对每个组合格子，标记：
+   - ✅ **已覆盖** — 有论文直接做了（标注 paper name + arXiv ID）
+   - 🟡 **部分覆盖** — 有论文间接涉及但非主要贡献
+   - ❌ **空白** — 无论文覆盖
+   - ⚠️ **理论上不可行** — 有原因说明为什么这个组合没意义
+
+3. **识别高价值空白**：从 ❌ 格子中筛选：
+   - 相邻格子有 ✅（说明技术路线可行，只是没人做这个组合）
+   - 有应用需求（不是纯学术好奇）
+   - 不是 ⚠️ 理论不可行的变体
+
+4. **保存 gap map** 到 `/artifacts/{topic}-survey/gap-map.md`：
+   ```
+   # Prior Art Coverage Map
+   > {topic} | Generated: {date}
+
+   ## 维度定义
+   - 轴 1: ...（3-5 values）
+   - 轴 2: ...（3-5 values）
+   - 轴 3: ...（如适用）
+
+   ## Coverage Matrix
+   |  | 轴2-val1 | 轴2-val2 | 轴2-val3 |
+   |--|----------|----------|----------|
+   | 轴1-val1 | ✅ Paper A [arXiv] | ❌ | 🟡 Paper B |
+   | 轴1-val2 | ❌ | ✅ Paper C | ❌ |
+
+   ## 高价值空白（排序）
+   1. [轴1-val2 × 轴2-val1]: 空白原因分析 + 可行性判断
+   2. [轴1-val1 × 轴2-val2]: ...
+
+   ## 理论不可行区域
+   - [组合]: 原因
+   ```
+
+### Key Rules
+
+- Gap map 必须基于 Phase 2 读过的论文，不能凭空想象 coverage
+- 标记 ✅ 时必须给出 paper name + arXiv ID（可验证）
+- 高价值空白数量控制在 3-8 个（太多说明轴选得太细）
+- **Gap map 传递给 Phase 2.5 questioner**——questioner 的 method sketches 必须对准空白格子
+
+---
+
+## Phase 2.5: Questioning (after deep reading + gap map, before critic loop) ⭐ KEY PHASE
 
 **Goal:** Turn raw observations into probing questions, testable hypotheses,
 and experiment designs. This is where ideas are BORN — not from brainstorming,
@@ -212,13 +284,22 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
 1. **Collect observations** from Phase 2 deep analysis — ONLY keep observations
    that are specific enough (have WHERE, WHEN, HOW MUCH, WHY SURPRISING)
 
-2. **Send to questioner-agent** — for each observation, questioner generates:
+2. **Load gap-map.md** from Phase 2.25. Questioner MUST read the coverage matrix
+   before generating method sketches. The ❌ (gap) and 🟡 (partial) cells are
+   the priority targets — method sketches that land on ✅ (covered) cells will
+   be killed immediately. Think of the gap map as a "no-fly zone" overlay:
+   any sketch that duplicates a ✅ cell is wasted effort.
+
+3. **Send to questioner-agent** — for each observation, questioner generates:
    - 3+ probing questions (each with hypothesis + experiment design)
    - At least 2 questions that lead to method sketches (from DIFFERENT angles —
      e.g., one signal-based method and one architecture-based method, not two
      variations of the same mechanism). More initial method sketches = more
      material for the crystallizer to work with. Aim for 6-10 total method
      sketches across all observations.
+   - **Gap targeting requirement:** Each method sketch MUST cite which gap-map
+     cell(s) it addresses (e.g., "targets ❌ at [Axis1=X, Axis2=Y]"). Sketches
+     that cannot point to a specific gap cell should be deprioritized or dropped.
    - **Paradigm diversity requirement:** Method sketches MUST span at least 3
      different paradigms (e.g., quantization, eviction, architecture, training,
      system/pipeline). If all sketches are variants of the same paradigm
@@ -226,14 +307,15 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
      sketches from orthogonal paradigms before proceeding.
    - Falsification criteria (what would disprove the hypothesis)
 
-3. **Filter questions** — keep only questions where:
+4. **Filter questions** — keep only questions where:
    - The experiment is doable in 2-4 weeks
    - The hypothesis is falsifiable
    - The method sketch follows DIRECTLY from the observation (not forced)
+   - The method sketch targets a gap-map ❌ or 🟡 cell (not a ✅ cell)
 
-4. **Save questions** to `/artifacts/{topic}-survey/questions.md`
+5. **Save questions** to `/artifacts/{topic}-survey/questions.md`
 
-5. These questions become the SEED for critic loop Phase 3 — they replace
+6. These questions become the SEED for critic loop Phase 3 — they replace
    the old "brainstorm ideas" approach. Ideas must be BORN from questions,
    not invented from thin air.
 

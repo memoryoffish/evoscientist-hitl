@@ -1,36 +1,4 @@
-# EvoScientist 框架改进 Loop (Phase 2)
-
-## 当前目标
-
-上一轮 Loop（Phase 1, Round 0-7）解决了 **"产出 METHOD idea"** 的问题，Pipeline 从 0 METHOD 提升到 B+ 级别产出。但暴露了新瓶颈：
-
-**核心问题：每次只产出 0-1 个 PASS idea，从未达到 2-5 个目标。**
-
-原因分析：
-1. **Idea 生成策略是"先提再查"**——提出 idea → 查 prior art → 被 kill。10 个里 7-8 个死在 prior art 前面，浪费大量 token
-2. **未验证 pipeline 通用性**——8 轮全在 KV cache compression 领域，不知道换领域是否还能 B+
-3. **产出全英文**——用户需要中文版本
-
-### 本轮改善重点
-
-| 改善方向 | 具体目标 | 预期效果 |
-|----------|---------|---------|
-| **Gap Detection 前置化** | Phase 2 先画 prior art coverage map，找空白区域，再针对空白设计 idea | 减少被 prior art kill 的浪费（从 70% kill → <50%） |
-| **换领域测试** | 在完全不同的领域（如 SSM/agent memory/diffusion）跑一次 | 验证 pipeline 通用性 |
-| **翻译官** | Phase 5 translator-agent 把产出翻译成中文 | 用户可读 |
-
-### Phase 1 成果回顾（Round 0-7）
-
-详见 [loop/README.md](loop/README.md) — 14 个结构性改进，peak B+。
-
-| 维度 | Phase 1 前 | Phase 1 后 |
-|------|-----------|-----------|
-| Idea 类型 | characterization（测 variance、验 PCA） | METHOD 类型，带具体技术方案 |
-| Prior art | 搜标题判断 | 读论文方法章节判断 |
-| 停止条件 | critic 打分 ≥7（主观） | checklist gate（必须有 METHOD 类 idea） |
-| 死方向处理 | 在同一方向空转 5 轮 | PIVOT 机制，第 2 轮无 METHOD 就换方向 |
-| method 转化 | Phase 2.75 容易被跳过 | crystallizer 并入 critic loop，每轮强制执行 |
-| 产出语言 | 仅英文 | 英文 + 中文翻译（Phase 5） |
+kais
 
 ## 改进 Loop 架构
 
@@ -900,6 +868,45 @@
 - 8 个结构性改进全部验证生效
 - Pipeline 在 fresh topic 上可稳定产出 B/B+ 级别的 research idea
 - 瓶颈已从 pipeline capability 转移到 topic freshness + Lite Mode 限制
+
+---
+
+## Phase 2 Loop: Gap Detection + Cross-Domain Validation + Translation
+
+**目标：** Phase 1 验证了 pipeline 在单一领域（KV cache）的产出能力。Phase 2 要：
+1. **Gap Detection（Phase 2.25）**：在提 idea 之前先画覆盖矩阵，让 questioner 精准对准空白区域，降低 kill rate
+2. **Cross-Domain Validation**：在全新领域验证 pipeline 泛化能力（不再用 KV cache）
+3. **Translation（Phase 5）**：翻译产出为中文，方便用户阅读
+
+**退出条件：**
+- 新领域产出 >= B 级别 + >= 2 个 METHOD idea
+- Gap map 证明降低了 kill rate（对比 Phase 1 的 70-80% kill rate）
+- 翻译质量可读
+
+### Phase 2 Round 0: Gap Map + Questioner Gap Targeting（代码已完成，等待产出验证）
+
+**改动内容：**
+1. **SKILL.md Phase 2.25（新增）** — Gap Map 阶段：深读后、提问前，构建 prior art 覆盖矩阵
+   - 从 landscape.md 提取方法维度，构建 2-3 组正交轴
+   - 填充 ✅/🟡/❌/⚠️ 标记，识别高价值空白
+   - 保存 gap-map.md，传递给 Phase 2.5
+2. **SKILL.md Phase 2.5（更新）** — Questioner 必须加载 gap-map.md
+   - 新 Step 2：加载 gap map，❌ 和 🟡 是优先目标
+   - 新 Gap targeting requirement：每个 method sketch 必须标注对应的 gap cell
+   - Filter 增加条件：必须对准 ❌ 或 🟡 cell
+3. **SKILL.md Architecture diagram（更新）** — 加入 Phase 2.25 和 Phase 5 到架构图
+4. **subagent.yaml（上轮已加）** — translator-agent 定义
+5. **SKILL.md Phase 5（上轮已加）** — 翻译步骤
+
+**改动文件：**
+- `EvoScientist/skills/deep-survey/SKILL.md`
+
+**预期效果：**
+- Questioner 不再盲目提 idea → kill rate 从 70-80% 降到 40-50%
+- Method sketches 有明确的 gap 对应关系，critic 可以更精准评估
+- 新领域跑一次验证泛化能力
+
+**评估专家判断：** 等待 Output Judge
 
 ---
 
