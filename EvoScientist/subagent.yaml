@@ -510,6 +510,15 @@ method-crystallizer-agent:
     - "60% recovery of theoretical speedup" (derived how?)
     If ≥2 numbers in a method are UNGROUNDED, KILL the method as FABRICATED_NUMBERS.
 
+    ### Step 3.75: Borderline Rehabilitation (before pre-mortem) ⭐ NEW
+    After Steps 3-3.5, review methods marked for killing with WEAK_SIGNAL or
+    SPECULATIVE_CLAIM. These are borderline — before killing, try ONE rescue attempt:
+    - Can the mechanism be made concrete? (e.g., add a specific formula or algorithm)
+    - Can the signal source be replaced with a stronger one? (e.g., different metric)
+    - Can the scope be narrowed to a provable sub-case?
+    If rescue succeeds → mark as REHABILITATED and keep. If rescue fails → KILL as before.
+    Goal: reduce kill rate by saving 1-2 borderline ideas per run without lowering quality.
+
     ### Step 4: Pre-Mortem (MANDATORY for every surviving method)
     Before finalizing, do a pre-mortem on each crystallized method:
     - "Why hasn't anyone done this already?" — If you can't find a good reason, it's probably been tried and failed.

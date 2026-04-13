@@ -163,14 +163,18 @@ Separate what goes into KNOWLEDGE BASE vs what goes into DEEP ANALYSIS.
 
 4. **Extract meaningful figures** with `extract_paper_figures`:
    - For each of the 5-8 key papers, extract figures to `/artifacts/{topic}-survey/figures/`
-   - Set `analysis_focus` to the research topic for deeper analysis
+   - ⭐ **MANDATORY**: Set `analysis_focus` to the research topic — DO NOT leave empty.
+     Without `analysis_focus`, the vision model will NOT analyze figures, producing empty index.md.
+     Example: `analysis_focus="LoRA initialization methods and rank allocation strategies"`
    - The tool uses a vision model to filter: only saves meaningful charts, plots,
      architecture diagrams, and ablation tables — skips logos, author photos, decorative elements
    - Each paper gets a subfolder: `figures/{paper_name}/fig_N_pP.png` + `index.md`
+   - The `index.md` will contain per-figure analysis including:
+     key data, trends, surprises, and **research gaps / inspirational insights**
    - These figures are REFERENCED in summary.md and report.md — not just described in text
-   - **Quality check:** After extraction, verify that key results figures were captured.
-     If a paper's main results table or architecture figure is missing, re-run with
-     a more specific `analysis_focus`.
+   - **Quality check:** After extraction, verify that `index.md` files contain
+     actual analysis content (not just metadata). If a paper's main results table
+     or architecture figure is missing, re-run with a more specific `analysis_focus`.
 
 5. **Follow citation chains** with `semantic_scholar_citations`:
    - For each top paper, get forward citations (who built on this?)
@@ -322,10 +326,15 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
    - At least 2 questions that lead to method sketches (from DIFFERENT angles —
      e.g., one signal-based method and one architecture-based method, not two
      variations of the same mechanism). More initial method sketches = more
-     material for the crystallizer to work with. Aim for **10-15** total method
+     material for the crystallizer to work with. Aim for **15-20** total method
      sketches across all observations. More initial sketches = higher chance
-     of 2+ surviving the crystallizer. v9 had 10 sketches → 1 METHOD; v10 had
-     8 sketches → 1 genuine METHOD. We need a wider funnel.
+     of 4+ surviving the full pipeline. Historical kill rates:
+     v9: 10 sketches → 1 METHOD; v10: 8 → 1; v11: 12 → 2.
+     At ~80% total kill rate, you need 15-20 to get 3-4 survivors.
+   - **METHOD-orientation requirement:** At least 80% of generated question
+     chains MUST include a concrete method sketch (architecture, algorithm,
+     training procedure). Pure characterization questions ("how does X
+     behave?") without a METHOD proposal do NOT count toward the 15-20 target.
    - **Gap targeting requirement:** Each method sketch MUST cite which gap-map
      cell(s) it addresses (e.g., "targets ❌ at [Axis1=X, Axis2=Y]"). Sketches
      that cannot point to a specific gap cell should be deprioritized or dropped.

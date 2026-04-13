@@ -717,8 +717,10 @@ async def extract_paper_figures(
                     "2. **Key data**: ALL numbers, metrics, comparisons visible\n"
                     "3. **Trends**: Main patterns or takeaways\n"
                     "4. **Surprise**: Anything unexpected or counterintuitive\n"
-                    "5. **Research question**: What question does this figure raise?\n\n"
-                    "Keep response under 300 words. Be exact with numbers."
+                    "5. **Research gap / Inspiration**: What research opportunity "
+                    "does this figure reveal? What new method or experiment could "
+                    "be designed based on the patterns or gaps shown here?\n\n"
+                    "Keep response under 400 words. Be exact with numbers."
                     f"{focus_instruction}"
                 )
 

@@ -61,11 +61,13 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
 - The critic-agent's "dig_deeper" list is MANDATORY — research-agent must address EVERY item.
 - If critic rejects an idea as "already published", DROP it and find a genuinely new one.
 - Each iteration should take research-agent DEEPER, not just rephrase.
-- Create a dedicated folder `/artifacts/{topic}-survey/` for ALL outputs of a survey run.
-- Save research iterations to `/artifacts/{topic}-survey/iterations/iteration-N.md`.
-- Save critic reviews to `/artifacts/{topic}-survey/critic-reviews/critic-N.md`.
-- Save the final report to `/artifacts/{topic}-survey/report.md`.
-- Save a concise summary to `/artifacts/{topic}-survey/summary.md` — THIS is the primary deliverable the user reads.
+- Create a dedicated folder `/artifacts/{topic}-survey-{YYYYMMDD-HHMM}/` for ALL outputs of a survey run.
+  Use today's date and current time for the timestamp suffix (e.g. `/artifacts/peft-survey-20260413-1700/`).
+  This ensures re-runs on the same topic do not collide.
+- Save research iterations to `/artifacts/{topic}-survey-{ts}/iterations/iteration-N.md`.
+- Save critic reviews to `/artifacts/{topic}-survey-{ts}/critic-reviews/critic-N.md`.
+- Save the final report to `/artifacts/{topic}-survey-{ts}/report.md`.
+- Save a concise summary to `/artifacts/{topic}-survey-{ts}/summary.md` — THIS is the primary deliverable the user reads.
 - In summary.md, classify every approved idea into tiers: T1 guaranteed (有历史/数学依据), T2 worth_trying (逻辑完整), T3 creative_breakthrough (别有创新), T4 has_chance (正常有机会).
 - Every idea MUST include an ASCII architecture/pipeline diagram showing the method flow.
 - Reject pure benchmarking/measurement/characterization studies — every idea must propose a METHOD.
