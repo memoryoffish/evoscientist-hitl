@@ -93,15 +93,23 @@ checklist gate passes or 5 iterations are reached.
 
 **Goal:** Build a foundation — taxonomy, key papers, key people.
 
+### Recency Requirement ⭐ CRITICAL
+
+**至少 50% 的论文必须来自最近 12 个月。** 调研不是考古——如果 paper list 里大部分
+是 2+ 年前的老论文，gap map 会漏掉近期工作，导致 questioner 瞄准假空白。
+在 Phase 1 结束时检查：如果近 12 个月论文占比 < 50%，必须补搜直到达标。
+
 ### Steps (research-agent)
 
 1. **Broad search** with `semantic_scholar_search`:
    - Query the field with `year_range` set to recent 2-3 years
    - Find 10-15 representative papers across sub-areas
+   - **Recency check:** At least 7-8 of these must be from the last 12 months
 
 2. **Latest work** with `arxiv_search(sort_by='relevance')`:
    - Search each sub-area with specific `ti:` queries
    - Also do a `sort_by='submitted_date'` sweep for very recent work
+   - **Prioritize 2025-2026 papers** — these are most likely to fill gap map cells
 
 3. **Category mapping** with `think_tool`:
    - Group into paradigms. Identify rising vs declining approaches.
@@ -214,6 +222,8 @@ ASDT, CAS-Spec），导致 questioner 瞄准"假空白"，前 2 轮 iteration �
    - 查询策略：用 landscape.md 中已知方法的关键词交叉搜索
    - 例如：如果领域是 speculative decoding，搜 "speculative decoding 2025"、
      "draft model verification tree"、"retrieval augmented speculative" 等
+   - **Recency enforcement:** 确认 landscape.md 中近 12 个月论文占比 ≥ 50%，
+     不达标则继续补搜直到达标
 2. **每个 gap map 轴至少搜 3 个不同查询**，确保覆盖不同命名习惯
 3. **记录搜索查询和结果数**到 landscape.md 底部的 "Prior Art Sweep Log" section
 4. **如果发现 landscape.md 遗漏的论文（≥3 篇），必须先更新 landscape.md 再构建 gap map**
