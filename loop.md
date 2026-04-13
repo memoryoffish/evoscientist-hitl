@@ -687,11 +687,102 @@
 
 **代码专家执行：** 无代码改动。仅更换 deep-survey prompt。
 
-**评估专家判断：** 等待 Output Judge
+**评估专家判断：** CONTINUE（见下方）
 
 **总结：**
 - 本轮核心：方向切换。如果新方向也产出 0 methods → pipeline 已达能力上限，STOP loop
 - 这是 loop 的关键测试：之前 5 轮改代码提升了 pipeline 从 B- 到 B。现在测试改后的 pipeline 在新方向上是否能产出更好结果
+
+**v7 完整完成** — summary.md 成功生成。运行目录：`runs/loop-test-r6/`
+**结果：1 个 METHOD PASS（CRAQ at T1），1 个 REJECTED（HIM），5 个 killed。Topic pivot 验证成功。**
+
+**Output Judge 结果 (v7 — loop-test-r6)：**
+
+```json
+{
+  "overall_grade": "B+",
+  "grade_reasoning": "1个METHOD T1 PASS (CRAQ) 有genuine跨论文insight（KIVI vs VidKV矛盾→channel variance routing），re-review机制完全生效，topic pivot验证成功。Expert panel 1173行（re-review），critic 3轮从5.0→6.1。但只有1个PASS（target 2-5），HIM被re-review正确reject。Pipeline所有Round 0-5改动全部验证生效。",
+  "method_ideas_count": 1,
+  "characterization_ideas_count": 0,
+  "per_idea_review": [
+    {
+      "idea_name": "CRAQ — Channel-Redundancy Aware Quantization",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-PASS",
+      "fatal_flaw": "30-35% anomalous channel split从KIVI Table 2反推（inverse problem），非实测。Pilot未跑。Cross-domain风险：KIVI error rates来自text LLM，video LLM可能不同。",
+      "strength": "核心insight极清晰且genuinely novel：'KIVI per-channel Value catastrophic for text (49.89 error), VidKV per-channel Value lossless for video — WHY?' → channel variance hypothesis → routing mechanism。Expert D确认无prior art做variance-based routing。derivation从KIVI Table 2推导p≈31.5%内部一致。Expert C给CRYSTAL_CLEAR 8/10。"
+    },
+    {
+      "idea_name": "HIM — Hybrid Importance Metric",
+      "type": "METHOD",
+      "aaai_survival": "BORDERLINE-REJECT",
+      "fatal_flaw": "Re-review正确指出entropy≠diversity：'A summary token might attend uniformly (high entropy) but be important'。Expert D评INCREMENTAL 6/10。Re-review给REVISE→按规则REJECT（no infinite loops）。",
+      "strength": "Revision质量高：O(T²)→O(T) entropy proxy、per-layer 3-phase training protocol、metrics grounded (2-3% PPL over DivPrune)。Expert A 从NEEDS_WORK升至MOSTLY_CLEAR。被reject是正确决策——pipeline integrity。"
+    },
+    {
+      "idea_name": "MAQR — Modality-Aware Quantization Router",
+      "type": "METHOD",
+      "aaai_survival": "NOT_EVALUATED",
+      "fatal_flaw": "Derived from CRAQ but未经expert panel独立评审。Modality detection过于trivial。",
+      "strength": "Exploits genuine cross-modal difference（text vs video opposite recommendations）。如CRAQ pilot成功，MAQR是自然extension。"
+    }
+  ],
+  "harsh_critique": [
+    "【数量不足】只有1个METHOD PASS。target是2-5个。CRAQ独木难支——如果pilot失败（channel variance非bimodal），整个survey产出归零",
+    "【HIM退出路径】HIM从iteration-1到re-review经历5+轮修改仍被reject。Pipeline在HIM上花了大量token但产出为零。需要更早的kill信号（如iteration-2 Expert D给INCREMENTAL就应该标记高风险）",
+    "【ContrastiveDecouple消失】Critic-3给ContrastiveDecouple REVISE 5.5/10但它没进expert panel。4个idea进critic，2个进panel，1个PASS——漏斗太窄",
+    "【killed-ideas.md独立文件缺失】Kill信息分散在crystallized-methods.md和summary.md T4表中，无独立killed-ideas.md。审计不便",
+    "【MAQR未独立评审】作为CRAQ extension被mention但未走完整pipeline。如果要claim 2 methods，MAQR需要独立evaluation"
+  ],
+  "positives": [
+    "【Re-review机制生效】expert-panel-review-revised.md 574行，CRAQ PASS + HIM REVISE→REJECT。Round 5加的MANDATORY re-review完全按设计工作。这是pipeline integrity的关键验证",
+    "【Topic pivot成功】v6在text LLM KV题目产出0 methods，v7在video/multimodal产出1 PASS。证明Round 0-5代码改进有效，问题是题目饱和不是pipeline能力",
+    "【Cross-paper insight真实】CRAQ的核心insight（KIVI vs VidKV矛盾）不是单论文复述，而是2篇独立论文的genuine contradiction。Expert D确认novelty holds（searched 3 queries, 0 matches）",
+    "【Derivation质量飞跃】CRAQ的p≈31.5%推导从KIVI Table 2的4.55%和13.67%反推，有完整arithmetic chain。比v5的'+3-5% over StreamingLLM'强10倍。Quantify lens + derivation_basis改动验证成功",
+    "【Iteration audit完整】5个iteration文件（1个snapshot + 4轮）。Critic从5.0→6.1可追溯。Round 5的MANDATORY iteration snapshot改动验证成功",
+    "【Expert panel深度优秀】Initial 599行 + re-review 574行 = 1173行总计。Expert A给具体工程分析（kernel compatibility, fusion latency）。Expert B做counter-argument test。Expert D搜3组查询确认novelty。Round 4的150字最低要求改动验证成功",
+    "【Crystallizer kill chain清晰】5/10 killed，每个有明确prior art（ReTaKe, EVICPRESS, ToDRE）或理论缺陷（no theoretical basis, ill-defined supervision）。50% kill rate合理"
+  ],
+  "process_review": {
+    "critic_quality": "严厉且有进步 — 3轮从5.0→6.1，捉到CRAQ pilot未跑、HIM entropy≠diversity、ContrastiveDecouple supervision circular。Critic-3 13809行实质审稿",
+    "iteration_progress": "有进步 — REVISE(5.0)→REVISE(5.8)→PARTIAL PASS(6.1)，CRAQ从5.5升至6.5。非原地打转",
+    "crystallizer_worked": true,
+    "prior_art_search_quality": "充分 — 50+论文referenced，13+ arXiv IDs可验证。Expert D triple-confirmed CRAQ novelty。VidKV、KIVI、GEAR、RotateKV、Kitty、Oaken all checked"
+  },
+  "actionable_suggestions": [
+    "【流程改动】Critic iteration-2时如果Expert D预评为INCREMENTAL，标记该idea为'HIGH_RISK'并建议pivot，而非继续打磨到re-review才reject（节省token）",
+    "【流程改动】Critic PASS门槛从score≥6.0放宽到score≥5.5进expert panel，让更多idea有机会被评审（当前漏斗太窄：10→4→2→1）",
+    "【prompt改动】Questioner Phase 2.5应产出至少3个来自DIFFERENT paradigms的method sketches（当前10个中多个是同一paradigm变体）",
+    "【文件改动】SKILL.md加killed-ideas.md独立文件生成步骤，从crystallized-methods.md的KILL entries提取"
+  ],
+  "verdict": "BORDERLINE-PASS",
+  "verdict_detail": "CRAQ有投稿潜力且pilot plan完整可执行。但只有1个PASS idea（target 2-5），pilot未跑，channel variance hypothesis未验证。用户拿到后需要：(1) 跑pilot验证channel variance (2) 如成功扩展MAQR作为第二contribution (3) 可投workshop或short paper，full paper需第二个独立idea。"
+}
+```
+
+**评估专家判断：CONTINUE**
+- 理由：Grade B+（接近但未达 "B+ 且 METHOD≥2" 的 STOP 条件），只有 1 METHOD PASS（需要 2）
+- 质量趋势：↑↑（强烈上升）— Round 5 C-（题目饱和）→ Round 6 B+（topic pivot 成功）
+  - Grade: C- → B+ (↑↑↑ 巨大恢复)
+  - METHOD 数: 0 → 1 (↑ 从零恢复)
+  - Re-review: 设计 → 验证生效 (↑↑ 关键里程碑)
+  - Derivation 质量: 缺失 → KIVI Table 2 反推 (↑↑ Quantify lens 完全生效)
+  - Expert panel: 短 → 1173行 (↑↑ depth requirement 生效)
+  - Iteration audit: 不完整 → 5 文件 (↑ 完全生效)
+  - Pipeline honesty: HIM 被 re-review 正确 reject (↑ integrity)
+- **所有 Round 0-5 代码改动验证状态：**
+  - ✅ Crystallizer 并入 critic loop（Round 0）
+  - ✅ Exploitation thinking（Round 1）— 10 method sketches
+  - ✅ Pre-mortem（Round 1）— kill chain 清晰
+  - ✅ Quantify lens + derivation_basis（Round 2）— CRAQ p≈31.5% 推导
+  - ✅ Reframe 重审（Round 2）→ Re-review（Round 5 强化）— 完全生效
+  - ✅ Readiness 标签（Round 2）→ 自动化（Round 5 强化）— CRAQ PASS, HIM REJECT
+  - ✅ Idea 多样性（Round 4）— 10 sketches from questioner
+  - ✅ Critic derivation gate（Round 4）— CRAQ 有推导才 PASS
+  - ✅ Expert panel depth（Round 4）— 1173 行
+  - ✅ Post-panel re-review MANDATORY（Round 5）— expert-panel-review-revised.md 存在
+  - ✅ Iteration 文件每轮生成（Round 5）— 5 文件
+- Round 7 重点：(1) 拓宽 pipeline 漏斗（更多 idea 进 expert panel）(2) 更早 kill 高风险 idea（避免 HIM 式 token 浪费）(3) killed-ideas.md 独立文件 (4) 争取第 2 个 METHOD PASS
 
 ---
 
