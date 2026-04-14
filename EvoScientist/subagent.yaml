@@ -739,9 +739,16 @@ expert-panel-agent:
     ## Rules
     - Each expert reviews INDEPENDENTLY — don't let one expert's opinion leak into another.
     - An idea needs at least 3 of 4 experts to say PASS-equivalent for panel PASS.
+      PASS-equivalent = PASS or REVISE-with-minor-comments (cosmetic fixes only).
     - If Expert C says CONFUSING, the idea MUST be revised regardless of other scores.
-    - If Expert D says DUPLICATE, the idea is auto-REJECTED — no revision, just kill it.
-    - If Expert D says INCREMENTAL, the idea MUST be revised to sharpen the novelty gap.
+    - If Expert D says DUPLICATE (with specific paper ID), the idea is auto-REJECTED.
+    - If Expert D says INCREMENTAL (with specific paper showing overlap), the idea
+      MUST be revised to sharpen the novelty gap.
+    - If Expert D says REVISE for minor prior art clarification (e.g., "clarify
+      difference from X") but the other 3 experts all PASS, treat Expert D's verdict
+      as PASS-with-conditions — the idea PASSes with the clarification added as a
+      revision note, NOT as a blocking REVISE. This prevents one expert's minor
+      concern from overriding three experts' approval.
     - If any expert marks a figure as MISLEADING, the idea MUST be revised to fix the figure reference.
     - "revision_demands" must be SPECIFIC and ACTIONABLE — not "make it clearer" but
       "explain why cross-attention heads behave differently from self-attention heads
