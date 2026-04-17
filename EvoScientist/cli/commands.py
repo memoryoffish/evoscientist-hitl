@@ -658,7 +658,16 @@ def status(
     console.print()
     console.print(f"[bold]{run_dir.name}[/bold]  [{status_style}]{run_status.upper()}[/{status_style}]")
     if current_phase:
-        console.print(f"  Phase:     {current_phase}")
+        phase_updated_at = status_json.get("phase_updated_at", "")
+        phase_elapsed = ""
+        if phase_updated_at and run_status == "running":
+            try:
+                _t0 = datetime.strptime(phase_updated_at, "%Y-%m-%d %H:%M:%S")
+                _secs = int((datetime.now() - _t0).total_seconds())
+                phase_elapsed = f"  [dim]({_secs // 60}m elapsed)[/dim]" if _secs >= 60 else ""
+            except ValueError:
+                pass
+        console.print(f"  Phase:     {current_phase}{phase_elapsed}")
     if started_at:
         console.print(f"  Started:   {started_at}")
     if ended_at:
@@ -1652,14 +1661,24 @@ def runs_timeline(
 ):
     """Show phase timeline and durations for a run.
 
-    Reads the phase_log from .run-status.json to show when each phase started
-    and how long it took. Only runs started after V28 will have this data.
+    Reads phase_log from .run-status.json (runs after V28), or infers phase
+    start times from artifact file modification timestamps for older runs.
 
     Examples:
       evoscientist runs timeline my-run
       evoscientist runs timeline
     """
     import json as _json
+    from datetime import datetime as _dt
+
+    _fmt = "%Y-%m-%d %H:%M:%S"
+
+    def _secs_to_str(secs: int) -> str:
+        if secs >= 3600:
+            return f"{secs // 3600}h {(secs % 3600) // 60}m"
+        if secs >= 60:
+            return f"{secs // 60}m {secs % 60}s"
+        return f"{secs}s"
 
     runs_dir = _get_runs_dir(workdir)
     if not runs_dir.exists():
@@ -1678,66 +1697,95 @@ def runs_timeline(
             return
         run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
 
+    # Try .run-status.json phase_log first (V28+)
     status_path = run_dir / ".run-status.json"
-    if not status_path.exists():
-        console.print(f"[yellow]No .run-status.json for {run_dir.name}.[/yellow]")
-        console.print("[dim]Phase timeline requires a run started after V28.[/dim]")
-        return
+    phase_log: list = []
+    ended_at_str = ""
+    started_at_str = ""
+    data_source = "inferred from artifact timestamps"
 
-    data = _json.loads(status_path.read_text(encoding="utf-8"))
-    phase_log: list = data.get("phase_log", [])
+    if status_path.exists():
+        data = _json.loads(status_path.read_text(encoding="utf-8"))
+        phase_log = data.get("phase_log", [])
+        ended_at_str = data.get("ended_at", "")
+        started_at_str = data.get("started_at", "")
+        if phase_log:
+            data_source = ".run-status.json phase_log"
+
+    # Fallback: infer from artifact file mtimes
     if not phase_log:
-        console.print(f"[yellow]No phase_log in {run_dir.name}/.run-status.json.[/yellow]")
-        console.print("[dim]Phase timeline requires a run started after V28.[/dim]")
+        arts = run_dir / "artifacts"
+        topic_dirs = [d for d in arts.iterdir() if d.is_dir()] if arts.exists() else []
+        td = max(topic_dirs, key=lambda d: d.stat().st_mtime) if topic_dirs else None
+        if not td:
+            console.print(f"[yellow]No artifacts found for {run_dir.name}.[/yellow]")
+            return
+
+        def _mtime(p: Path) -> _dt | None:
+            return _dt.fromtimestamp(p.stat().st_mtime) if p.exists() else None
+
+        def _mtime_first(glob: str) -> _dt | None:
+            matches = sorted(td.glob(glob), key=lambda p: p.stat().st_mtime)
+            return _dt.fromtimestamp(matches[0].stat().st_mtime) if matches else None
+
+        candidates = [
+            ("Phase 1  — Landscape",     _mtime(td / "landscape.md")),
+            ("Phase 2  — Deep Analysis", _mtime(td / "deep-analysis.md")),
+            ("Phase 2.25 — Gap Map",     _mtime(td / "gap-map.md")),
+            ("Phase 2.5 — Sketches",     _mtime(td / "questions.md")),
+            ("Phase 3  — Crystallized",  _mtime(td / "crystallized-methods.md")),
+            ("Phase 3  — Critic",        _mtime_first("critic-reviews/critic-*.md")),
+            ("Phase 3.5 — Expert Panel", _mtime(td / "expert-panel-review.md")),
+            ("Phase 4  — Summary",       _mtime(td / "summary.md")),
+            ("Phase 4.5 — Plain",        _mtime(td / "summary-plain.md")),
+            ("Phase 5  — Translation",   _mtime(td / "zh" / "summary.zh.md")),
+        ]
+        for label, ts in candidates:
+            if ts:
+                phase_log.append({"phase": label, "started_at": ts.strftime(_fmt)})
+
+        phase_log.sort(key=lambda e: e["started_at"])
+        if phase_log:
+            started_at_str = phase_log[0]["started_at"]
+            # Last artifact mtime = approximate end
+            last_file = max(
+                (p for p in td.rglob("*") if p.is_file()),
+                key=lambda p: p.stat().st_mtime,
+                default=None,
+            )
+            if last_file:
+                ended_at_str = _dt.fromtimestamp(last_file.stat().st_mtime).strftime(_fmt)
+
+    if not phase_log:
+        console.print(f"[yellow]No phase data found for {run_dir.name}.[/yellow]")
         return
 
     console.print()
-    console.print(f"[bold]Phase Timeline — {run_dir.name}[/bold]")
+    console.print(f"[bold]Phase Timeline — {run_dir.name}[/bold]  [dim]({data_source})[/dim]")
     table = Table(show_header=True)
     table.add_column("#", justify="right", style="dim")
     table.add_column("Phase")
     table.add_column("Started at")
     table.add_column("Duration", justify="right")
 
-    from datetime import datetime as _dt
-
-    _fmt = "%Y-%m-%d %H:%M:%S"
     for i, entry in enumerate(phase_log):
         phase_name = entry.get("phase", "?")
         started = entry.get("started_at", "")
-        # Compute duration to next phase (or to ended_at for last)
-        if i + 1 < len(phase_log):
-            next_ts = phase_log[i + 1].get("started_at", "")
-        else:
-            next_ts = data.get("ended_at", "")
+        next_ts = phase_log[i + 1].get("started_at", "") if i + 1 < len(phase_log) else ended_at_str
         duration_str = ""
         if started and next_ts:
             try:
-                t0 = _dt.strptime(started, _fmt)
-                t1 = _dt.strptime(next_ts, _fmt)
-                secs = int((t1 - t0).total_seconds())
-                if secs >= 3600:
-                    duration_str = f"{secs // 3600}h {(secs % 3600) // 60}m"
-                elif secs >= 60:
-                    duration_str = f"{secs // 60}m {secs % 60}s"
-                else:
-                    duration_str = f"{secs}s"
+                secs = int((_dt.strptime(next_ts, _fmt) - _dt.strptime(started, _fmt)).total_seconds())
+                duration_str = _secs_to_str(secs) if secs >= 0 else ""
             except ValueError:
                 pass
         table.add_row(str(i + 1), phase_name, started, duration_str)
 
     console.print(table)
-    total_start = data.get("started_at", phase_log[0].get("started_at", ""))
-    total_end = data.get("ended_at", "")
-    if total_start and total_end:
+    if started_at_str and ended_at_str:
         try:
-            t0 = _dt.strptime(total_start, _fmt)
-            t1 = _dt.strptime(total_end, _fmt)
-            secs = int((t1 - t0).total_seconds())
-            h, rem = divmod(secs, 3600)
-            m, s = divmod(rem, 60)
-            total_str = f"{h}h {m}m {s}s" if h else f"{m}m {s}s"
-            console.print(f"\n  Total run time: [bold]{total_str}[/bold]")
+            secs = int((_dt.strptime(ended_at_str, _fmt) - _dt.strptime(started_at_str, _fmt)).total_seconds())
+            console.print(f"\n  Total run time: [bold]{_secs_to_str(secs)}[/bold]")
         except ValueError:
             pass
     console.print()
