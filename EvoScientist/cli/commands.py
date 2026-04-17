@@ -2133,6 +2133,193 @@ def runs_stats(
             console.print(f"  [red]{n}[/red]: {rv} REVISE verdict(s) with no expert-panel-review-revised.md")
 
 
+@runs_app.command("similar")
+def runs_similar(
+    threshold: Annotated[float, typer.Option("--threshold", "-t", help="Similarity threshold 0.0–1.0")] = 0.35,
+    top: Annotated[int, typer.Option("--top", "-n", help="Max pairs to show")] = 20,
+    survived_only: Annotated[bool, typer.Option("--survived/--all-methods", help="Only compare ✅ survived methods")] = True,
+):
+    """Cross-run method deduplication via TF-IDF cosine similarity.
+
+    \b
+    Reads crystallized-methods.md from every run, extracts method names and
+    descriptions, and reports pairs that look suspiciously alike.
+
+    \b
+    Examples:
+      evoscientist runs similar                    # threshold 0.35
+      evoscientist runs similar --threshold 0.5   # stricter
+      evoscientist runs similar --all-methods      # include killed ideas
+    """
+    import math
+
+    # --- extract methods ---------------------------------------------------
+    # Format A (V3+): ### ✅ METHOD N: Name  /  ### ❌ SKETCH N: Name
+    _FMT_A = re.compile(
+        r"###\s+(✅|🔄|❌)\s+(?:METHOD|SKETCH)\s+\d+:\s+(.+)"
+    )
+    # Format B (early): ### Idea N: Name — status determined by body
+    _FMT_B = re.compile(r"###\s+Idea\s+\d+:\s+(.+)")
+    _STATUS_SURVIVED = re.compile(r"\*\*Status:\*\*\s*(✅|🔄)\s*\*\*SURVIVED\*\*", re.IGNORECASE)
+    _STATUS_KILLED = re.compile(r"\*\*Status:\*\*\s*❌\s*\*\*KILLED\*\*", re.IGNORECASE)
+    _DESC_STOP = re.compile(r"^###\s+|^---")
+
+    def _extract_methods(path: Path, survived_only: bool) -> list[tuple[str, str, str]]:
+        """Return list of (run_name, method_name, description_text)."""
+        run_name = path.parts[-4]  # runs/<run>/artifacts/<topic>/crystallized-methods.md
+        try:
+            text = path.read_text(errors="replace")
+        except OSError:
+            return []
+        results = []
+        lines = text.splitlines()
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            status_icon: str | None = None
+            raw_name: str | None = None
+
+            ma = _FMT_A.match(line)
+            mb = _FMT_B.match(line) if not ma else None
+
+            if ma:
+                status_icon, raw_name = ma.group(1), ma.group(2).strip()
+            elif mb:
+                raw_name = mb.group(1).strip()
+                # scan body for status line
+                k = i + 1
+                while k < len(lines) and not _DESC_STOP.match(lines[k]):
+                    if _STATUS_SURVIVED.search(lines[k]):
+                        status_icon = "✅"
+                        break
+                    if _STATUS_KILLED.search(lines[k]):
+                        status_icon = "❌"
+                        break
+                    k += 1
+                if status_icon is None:
+                    status_icon = "✅"  # assume survived if no explicit status
+
+            if raw_name is not None:
+                if survived_only and status_icon not in ("✅", "🔄"):
+                    i += 1
+                    continue
+                desc_lines = []
+                j = i + 1
+                while j < len(lines) and not _DESC_STOP.match(lines[j]):
+                    desc_lines.append(lines[j])
+                    j += 1
+                desc = " ".join(desc_lines).strip()
+                results.append((run_name, raw_name, f"{raw_name} {desc}"))
+                i = j
+            else:
+                i += 1
+        return results
+
+    runs_root = Path("runs")
+    if not runs_root.exists():
+        console.print("[yellow]No runs/ directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    all_methods: list[tuple[str, str, str]] = []
+    n_runs_with_methods = 0
+    for cm_path in sorted(runs_root.glob("*/artifacts/*/crystallized-methods.md")):
+        extracted = _extract_methods(cm_path, survived_only)
+        if extracted:
+            n_runs_with_methods += 1
+        all_methods.extend(extracted)
+
+    if len(all_methods) < 2:
+        console.print("[yellow]Not enough methods found to compare.[/yellow]")
+        raise typer.Exit(0)
+
+    # --- TF-IDF -----------------------------------------------------------
+    _STOP = {
+        "a", "an", "the", "and", "or", "of", "in", "to", "for", "on", "at",
+        "is", "are", "with", "by", "from", "as", "be", "that", "this", "it",
+        "can", "we", "which", "not", "but", "its", "our", "each", "new",
+        "via", "per", "into", "over", "use", "using", "used", "based",
+    }
+
+    def _tokenize(text: str) -> list[str]:
+        return [w for w in re.split(r"\W+", text.lower()) if len(w) > 2 and w not in _STOP]
+
+    corpus_tokens = [_tokenize(m[2]) for m in all_methods]
+    n_docs = len(corpus_tokens)
+
+    # doc frequency
+    df: dict[str, int] = {}
+    for toks in corpus_tokens:
+        for w in set(toks):
+            df[w] = df.get(w, 0) + 1
+
+    def _tfidf(toks: list[str]) -> dict[str, float]:
+        tf: dict[str, int] = {}
+        for w in toks:
+            tf[w] = tf.get(w, 0) + 1
+        total = len(toks) or 1
+        vec: dict[str, float] = {}
+        for w, c in tf.items():
+            idf = math.log((n_docs + 1) / (df.get(w, 0) + 1)) + 1.0
+            vec[w] = (c / total) * idf
+        return vec
+
+    def _cosine(a: dict[str, float], b: dict[str, float]) -> float:
+        dot = sum(a.get(w, 0.0) * v for w, v in b.items())
+        na = math.sqrt(sum(v * v for v in a.values()))
+        nb = math.sqrt(sum(v * v for v in b.values()))
+        return dot / (na * nb) if na and nb else 0.0
+
+    vecs = [_tfidf(toks) for toks in corpus_tokens]
+
+    # pairwise cosine (only cross-run pairs)
+    pairs: list[tuple[float, int, int]] = []
+    for i in range(n_docs):
+        for j in range(i + 1, n_docs):
+            if all_methods[i][0] == all_methods[j][0]:
+                continue  # same run — skip
+            sim = _cosine(vecs[i], vecs[j])
+            if sim >= threshold:
+                pairs.append((sim, i, j))
+
+    pairs.sort(reverse=True)
+    pairs = pairs[:top]
+
+    # --- display -----------------------------------------------------------
+    label = "survived" if survived_only else "all"
+    console.print(
+        f"\n[bold]Cross-Run Method Similarity[/bold]  "
+        f"[dim]({len(all_methods)} {label} methods across {n_runs_with_methods} runs, "
+        f"threshold={threshold:.2f})[/dim]\n"
+    )
+
+    if not pairs:
+        console.print(f"[green]No pairs above threshold {threshold:.2f}.[/green]  "
+                      "(Try [dim]--threshold 0.2[/dim] for a wider net)")
+        return
+
+    tbl = Table(show_header=True, header_style="bold cyan", box=None)
+    tbl.add_column("Sim", style="bold yellow", justify="right", width=5)
+    tbl.add_column("Run A", style="cyan", no_wrap=True, max_width=22)
+    tbl.add_column("Method A", no_wrap=False, max_width=30)
+    tbl.add_column("Run B", style="cyan", no_wrap=True, max_width=22)
+    tbl.add_column("Method B", no_wrap=False, max_width=30)
+
+    for sim, i, j in pairs:
+        ra, na, _ = all_methods[i]
+        rb, nb, _ = all_methods[j]
+        sim_str = f"{sim:.2f}"
+        color = "red" if sim >= 0.65 else ("yellow" if sim >= 0.5 else "")
+        if color:
+            sim_str = f"[{color}]{sim_str}[/{color}]"
+        tbl.add_row(sim_str, ra, na, rb, nb)
+
+    console.print(tbl)
+    console.print(
+        f"\n[dim]{len(pairs)} pair(s) shown. "
+        "Red ≥0.65 (likely duplicate), Yellow ≥0.50 (related), White ≥threshold.[/dim]"
+    )
+
+
 # =============================================================================
 # Config commands
 # =============================================================================
