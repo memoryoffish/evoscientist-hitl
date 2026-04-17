@@ -933,6 +933,7 @@ def runs_callback(ctx: typer.Context):
       timeline  Phase duration timeline (--all for cross-run benchmarks)
       similar   Cross-run method deduplication via TF-IDF similarity
       search    Full-text search across run artifacts
+      export    Export run metadata and analytics to JSON
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2469,6 +2470,118 @@ def runs_search(
         console.print(f"\n[dim]{total_hits} match(es) found.[/dim]")
         if total_hits >= max_results:
             console.print(f"[dim]Results capped at {max_results}. Use --max to see more.[/dim]")
+
+
+@runs_app.command("export")
+def runs_export(
+    run: Annotated[str | None, typer.Argument(help="Run name (omit for all runs)")] = None,
+    output: Annotated[str | None, typer.Option("--output", "-o", help="Output file path (default: stdout)")] = None,
+    pretty: Annotated[bool, typer.Option("--pretty/--compact", help="Pretty-print JSON")] = True,
+):
+    """Export run metadata and analytics to JSON.
+
+    \b
+    Outputs a JSON array (or single object for one run) with:
+      - name, status, phase, started_at, ended_at
+      - artifact file list and count
+      - expert panel verdict summary (PASS/REVISE/REJECT counts)
+      - critic round count and scores
+      - log size
+
+    \b
+    Examples:
+      evoscientist runs export                          # all runs → stdout
+      evoscientist runs export loop-p2-r3               # one run
+      evoscientist runs export --output runs.json       # write to file
+      evoscientist runs export loop-p2-r3 --compact     # minified JSON
+    """
+    import json
+
+    runs_root = Path("runs")
+    if not runs_root.exists():
+        console.print("[yellow]No runs/ directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    if run:
+        run_dirs = [runs_root / run]
+        if not run_dirs[0].exists():
+            console.print(f"[red]Run not found:[/red] {run}")
+            raise typer.Exit(1)
+    else:
+        run_dirs = sorted(d for d in runs_root.iterdir() if d.is_dir())
+
+    def _export_run(run_dir: Path) -> dict:
+        data: dict = {"name": run_dir.name}
+
+        # .run-status.json
+        status_file = run_dir / ".run-status.json"
+        if status_file.exists():
+            try:
+                st = json.loads(status_file.read_text())
+                for key in ("status", "current_phase", "started_at", "ended_at", "pid"):
+                    if key in st:
+                        data[key] = st[key]
+                if "phase_log" in st:
+                    data["phase_count"] = len(st["phase_log"])
+            except (json.JSONDecodeError, OSError):
+                pass
+
+        # artifacts
+        artifacts_dir = run_dir / "artifacts"
+        if artifacts_dir.exists():
+            md_files = list(artifacts_dir.rglob("*.md"))
+            data["artifact_count"] = len(md_files)
+            data["artifact_files"] = sorted(
+                str(p.relative_to(artifacts_dir)) for p in md_files
+            )
+            # expert panel
+            panel_texts = list(artifacts_dir.rglob("expert-panel-review.md"))
+            if panel_texts:
+                try:
+                    panel_text = panel_texts[0].read_text(errors="replace")
+                    vd = _parse_expert_panel(panel_text)
+                    data["expert_panel"] = {
+                        "pass": vd["pass_"],
+                        "revise": vd["revise"],
+                        "reject": vd["reject"],
+                        "total": vd["total"],
+                    }
+                except Exception:
+                    pass
+            # critic rounds
+            critic_files = sorted(artifacts_dir.rglob("critic-*.md"))
+            data["critic_rounds"] = len(critic_files)
+            if critic_files:
+                all_scores: list[float] = []
+                for cf in critic_files:
+                    try:
+                        parsed = _parse_critic_review(cf.read_text(errors="replace"))
+                        v = parsed.get("avg_score")
+                        if v is not None:
+                            all_scores.append(float(v))
+                    except Exception:
+                        pass
+                if all_scores:
+                    data["critic_avg_score"] = round(sum(all_scores) / len(all_scores), 2)
+
+        # log size
+        log_file = run_dir / "log.txt"
+        if log_file.exists():
+            data["log_bytes"] = log_file.stat().st_size
+
+        return data
+
+    results = [_export_run(d) for d in run_dirs]
+    payload = results[0] if (run and len(results) == 1) else results
+
+    indent = 2 if pretty else None
+    json_str = json.dumps(payload, indent=indent, ensure_ascii=False, default=str)
+
+    if output:
+        Path(output).write_text(json_str)
+        console.print(f"[green]Exported {len(results)} run(s) →[/green] {output}")
+    else:
+        console.print(json_str)
 
 
 # =============================================================================
