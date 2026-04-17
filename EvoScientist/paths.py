@@ -51,6 +51,18 @@ def set_workspace_root(path: str | Path) -> None:
     MEDIA_DIR = _env_path("EVOSCIENTIST_MEDIA_DIR") or (WORKSPACE_ROOT / "media")
 
 
+def set_user_skills_dir(path: str | Path) -> None:
+    """Point USER_SKILLS_DIR to a specific directory (e.g. a per-run snapshot).
+
+    Use this after snapshotting skills to a run-local directory so that the
+    running agent reads from the snapshot rather than the shared global skills dir.
+    Does NOT affect the env-var override (EVOSCIENTIST_SKILLS_DIR); this only
+    updates the in-process global for the lifetime of the current process.
+    """
+    global USER_SKILLS_DIR
+    USER_SKILLS_DIR = Path(path)
+
+
 def ensure_dirs() -> None:
     """Create runtime subdirectories (memory, skills) if they do not exist.
 

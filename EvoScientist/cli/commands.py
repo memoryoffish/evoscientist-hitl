@@ -22,6 +22,7 @@ from .agent import (
     _deduplicate_run_name,
     _load_agent,
     _shorten_path,
+    snapshot_skills_for_run,
 )
 from .channel import (
     ChannelMessage,
@@ -1247,6 +1248,10 @@ def _main_callback(
 
     # Ensure memory and skills subdirs exist in workspace
     ensure_dirs()
+
+    # Snapshot skills into run directory for per-run isolation
+    if effective_mode == "run" and workspace_dir:
+        snapshot_skills_for_run(workspace_dir)
 
     if prompt:
         # Single-shot mode: wrap in persistent checkpointer

@@ -1,6 +1,7 @@
 """Agent loading and workspace helpers."""
 
 import os
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -56,6 +57,31 @@ def _create_session_workspace(name: str | None = None) -> str:
     workspace_dir = str(new_run_dir(session_id))
     os.makedirs(workspace_dir, exist_ok=True)
     return workspace_dir
+
+
+def snapshot_skills_for_run(workspace_dir: str) -> str | None:
+    """Snapshot the current USER_SKILLS_DIR into {workspace_dir}/.skills/ and
+    redirect USER_SKILLS_DIR to the snapshot for the lifetime of this process.
+
+    Returns the snapshot path, or None if the skills directory is empty/absent.
+    Skills that come bundled with EvoScientist (the read-only /skills/ backend)
+    are NOT snapshotted — only the user's mutable skills are.
+    """
+    from ..paths import USER_SKILLS_DIR, set_user_skills_dir
+
+    src = Path(USER_SKILLS_DIR)
+    if not src.exists():
+        return None
+    entries = list(src.iterdir())
+    if not entries:
+        return None
+
+    dst = Path(workspace_dir) / ".skills"
+    if dst.exists():
+        shutil.rmtree(dst)
+    shutil.copytree(str(src), str(dst))
+    set_user_skills_dir(dst)
+    return str(dst)
 
 
 def _load_agent(workspace_dir: str | None = None, checkpointer=None, config=None):
