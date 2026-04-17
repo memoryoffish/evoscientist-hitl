@@ -185,6 +185,7 @@ def _build_base_kwargs(base_backend, base_middleware):
         compare_papers,
         extract_paper_figures,
         parse_paper_pdf,
+        report_phase,
         semantic_scholar_author,
         semantic_scholar_citations,
         semantic_scholar_search,
@@ -209,7 +210,7 @@ def _build_base_kwargs(base_backend, base_middleware):
     }
     if os.environ.get("TAVILY_API_KEY"):
         tool_registry["tavily_search"] = tavily_search
-    base_tools = [think_tool, skill_manager]
+    base_tools = [think_tool, skill_manager, report_phase]
 
     subs = load_subagents(
         SUBAGENTS_CONFIG,
@@ -242,6 +243,7 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
         compare_papers,
         extract_paper_figures,
         parse_paper_pdf,
+        report_phase,
         semantic_scholar_author,
         semantic_scholar_citations,
         semantic_scholar_search,
@@ -268,7 +270,7 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
     }
     if os.environ.get("TAVILY_API_KEY"):
         tool_registry["tavily_search"] = tavily_search
-    base_tools = [think_tool, skill_manager]
+    base_tools = [think_tool, skill_manager, report_phase]
 
     # Fresh tool registry — start from base tools + MCP tools
     registry = dict(tool_registry)

@@ -106,13 +106,15 @@ checklist gate passes or 5 iterations are reached.
 
 ## Supervisor Note Protocol (apply at every Phase transition)
 
-Before starting each Phase, check for a supervisor note:
+Before starting each Phase, check for a supervisor note AND report your current phase:
 ```
-1. Read {workspace_root}/supervisor-note.md (if it exists)
-2. If non-empty: announce "📋 Supervisor note:" + content
-3. Treat as HIGH-PRIORITY guidance — overrides the default plan
-4. Act on it before proceeding with the Phase
-5. Do NOT delete the note after reading — keep it for audit
+1. Call report_phase("Phase N") — this updates the run status so the supervisor
+   can see real-time progress without needing to infer from artifact filenames.
+2. Read {workspace_root}/supervisor-note.md (if it exists)
+3. If non-empty: announce "📋 Supervisor note:" + content
+4. Treat as HIGH-PRIORITY guidance — overrides the default plan
+5. Act on it before proceeding with the Phase
+6. Do NOT delete the note after reading — keep it for audit
 ```
 The supervisor note is written by a human in another terminal using the supervisor-agent.
 It may say "focus on X only", "check arXiv:2501.XXXXX", "skip Phase 4.5", etc.

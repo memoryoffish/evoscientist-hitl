@@ -12,6 +12,7 @@ from .run_inspector import (
     inject_research_note,
     list_runs,
     read_run_artifact,
+    report_phase,
 )
 from .search import fetch_webpage_content, tavily_search
 from .semantic_scholar import (
@@ -34,6 +35,7 @@ __all__ = [
     "list_runs",
     "parse_paper_pdf",
     "read_run_artifact",
+    "report_phase",
     "semantic_scholar_author",
     "semantic_scholar_citations",
     "semantic_scholar_search",

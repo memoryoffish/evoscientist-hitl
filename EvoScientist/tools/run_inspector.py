@@ -175,7 +175,10 @@ def get_run_status(run_name: str) -> dict[str, Any]:
                     "age": _rel_time(stat.st_mtime),
                 })
 
-    phase = _infer_phase([a["path"] for a in artifact_files])
+    run_status_json = _read_run_status_json(run_dir)
+    # Use agent-reported phase if available (more accurate than artifact inference)
+    explicit_phase = run_status_json.get("current_phase", "")
+    phase = explicit_phase or _infer_phase([a["path"] for a in artifact_files])
 
     supervisor_note = ""
     note_path = run_dir / "supervisor-note.md"
@@ -195,8 +198,6 @@ def get_run_status(run_name: str) -> dict[str, Any]:
             lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
             log_tail = "\n".join(lines[-20:])
             break
-
-    run_status_json = _read_run_status_json(run_dir)
 
     return {
         "run_name": run_name,
@@ -291,3 +292,34 @@ def get_run_log_tail(run_name: str, lines: int = 50) -> str:
             return f"Log: {log_path}\n---\n" + "\n".join(tail)
 
     return f"No log file found for run '{run_name}'. Checked: {[str(c) for c in candidates]}"
+
+
+@tool
+def report_phase(phase: str) -> str:
+    """Report the current research Phase to the run status tracker.
+
+    Call this at the start of each Phase so that the supervisor can see
+    real-time progress without having to infer Phase from artifact filenames.
+
+    Args:
+        phase: Phase label, e.g. "Phase 1", "Phase 2", "Phase 3.5", "Phase 4",
+               "Phase 4.5", "Phase 5", or any free-form string.
+
+    This writes ``phase`` into the active workspace's ``.run-status.json``
+    under the key ``current_phase``.  The active workspace is determined by
+    ``paths._active_workspace`` (set when the agent is created).
+    """
+    try:
+        from ..paths import _active_workspace
+
+        status_path = _active_workspace / ".run-status.json"
+        if status_path.exists():
+            data = json.loads(status_path.read_text(encoding="utf-8"))
+        else:
+            data = {}
+        data["current_phase"] = phase
+        data["phase_updated_at"] = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        status_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return f"Phase reported: {phase}"
+    except Exception as exc:
+        return f"Warning: could not write phase ({exc})"

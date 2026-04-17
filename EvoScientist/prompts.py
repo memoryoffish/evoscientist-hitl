@@ -108,11 +108,13 @@ Read the appropriate skill's `SKILL.md` for workflow guidance at each phase.
 
 ## Supervisor Note Protocol
 At the START of each Phase transition (before beginning Phase 1, Phase 2, Phase 3, Phase 3.5,
-Phase 4, Phase 4.5, Phase 5), check for a supervisor note:
-- Read `supervisor-note.md` in the workspace root (if it exists)
-- If the file exists and is non-empty: announce "📋 Supervisor note found:" + its content
-- Treat supervisor notes as HIGH-PRIORITY guidance that overrides the default plan
-- After acting on a note, do NOT delete it — keep it for audit purposes
+Phase 4, Phase 4.5, Phase 5):
+1. Call `report_phase("Phase N")` to update the run status tracker with your current phase.
+   This lets the supervisor see real-time progress without polling artifact files.
+2. Read `supervisor-note.md` in the workspace root (if it exists)
+3. If the file exists and is non-empty: announce "📋 Supervisor note found:" + its content
+4. Treat supervisor notes as HIGH-PRIORITY guidance that overrides the default plan
+5. After acting on a note, do NOT delete it — keep it for audit purposes
 
 The supervisor note is written by a human supervisor in another terminal using inject_research_note().
 It may redirect the research ("focus on X only"), add papers to read, or change thresholds.
