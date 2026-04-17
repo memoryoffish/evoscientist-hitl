@@ -1645,6 +1645,104 @@ def _find_expert_panel_file(run_dir: Path) -> Path | None:
     return matches[0] if matches else None
 
 
+@runs_app.command("timeline")
+def runs_timeline(
+    run: str | None = typer.Argument(None, help="Run name (default: most recent run)"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+):
+    """Show phase timeline and durations for a run.
+
+    Reads the phase_log from .run-status.json to show when each phase started
+    and how long it took. Only runs started after V28 will have this data.
+
+    Examples:
+      evoscientist runs timeline my-run
+      evoscientist runs timeline
+    """
+    import json as _json
+
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        return
+
+    if run:
+        run_dir = runs_dir / run
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run}[/red]")
+            raise typer.Exit(1)
+    else:
+        run_dirs = [d for d in runs_dir.iterdir() if d.is_dir()]
+        if not run_dirs:
+            console.print("[yellow]No runs found.[/yellow]")
+            return
+        run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
+
+    status_path = run_dir / ".run-status.json"
+    if not status_path.exists():
+        console.print(f"[yellow]No .run-status.json for {run_dir.name}.[/yellow]")
+        console.print("[dim]Phase timeline requires a run started after V28.[/dim]")
+        return
+
+    data = _json.loads(status_path.read_text(encoding="utf-8"))
+    phase_log: list = data.get("phase_log", [])
+    if not phase_log:
+        console.print(f"[yellow]No phase_log in {run_dir.name}/.run-status.json.[/yellow]")
+        console.print("[dim]Phase timeline requires a run started after V28.[/dim]")
+        return
+
+    console.print()
+    console.print(f"[bold]Phase Timeline — {run_dir.name}[/bold]")
+    table = Table(show_header=True)
+    table.add_column("#", justify="right", style="dim")
+    table.add_column("Phase")
+    table.add_column("Started at")
+    table.add_column("Duration", justify="right")
+
+    from datetime import datetime as _dt
+
+    _fmt = "%Y-%m-%d %H:%M:%S"
+    for i, entry in enumerate(phase_log):
+        phase_name = entry.get("phase", "?")
+        started = entry.get("started_at", "")
+        # Compute duration to next phase (or to ended_at for last)
+        if i + 1 < len(phase_log):
+            next_ts = phase_log[i + 1].get("started_at", "")
+        else:
+            next_ts = data.get("ended_at", "")
+        duration_str = ""
+        if started and next_ts:
+            try:
+                t0 = _dt.strptime(started, _fmt)
+                t1 = _dt.strptime(next_ts, _fmt)
+                secs = int((t1 - t0).total_seconds())
+                if secs >= 3600:
+                    duration_str = f"{secs // 3600}h {(secs % 3600) // 60}m"
+                elif secs >= 60:
+                    duration_str = f"{secs // 60}m {secs % 60}s"
+                else:
+                    duration_str = f"{secs}s"
+            except ValueError:
+                pass
+        table.add_row(str(i + 1), phase_name, started, duration_str)
+
+    console.print(table)
+    total_start = data.get("started_at", phase_log[0].get("started_at", ""))
+    total_end = data.get("ended_at", "")
+    if total_start and total_end:
+        try:
+            t0 = _dt.strptime(total_start, _fmt)
+            t1 = _dt.strptime(total_end, _fmt)
+            secs = int((t1 - t0).total_seconds())
+            h, rem = divmod(secs, 3600)
+            m, s = divmod(rem, 60)
+            total_str = f"{h}h {m}m {s}s" if h else f"{m}m {s}s"
+            console.print(f"\n  Total run time: [bold]{total_str}[/bold]")
+        except ValueError:
+            pass
+    console.print()
+
+
 @runs_app.command("stats")
 def runs_stats(
     run: str | None = typer.Argument(None, help="Run name for detailed breakdown (omit for all runs)"),

@@ -317,8 +317,13 @@ def report_phase(phase: str) -> str:
             data = json.loads(status_path.read_text(encoding="utf-8"))
         else:
             data = {}
+        now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
         data["current_phase"] = phase
-        data["phase_updated_at"] = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        data["phase_updated_at"] = now_str
+        # Accumulate timeline log for duration analysis
+        log: list = data.get("phase_log", [])
+        log.append({"phase": phase, "started_at": now_str})
+        data["phase_log"] = log
         status_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         return f"Phase reported: {phase}"
     except Exception as exc:
