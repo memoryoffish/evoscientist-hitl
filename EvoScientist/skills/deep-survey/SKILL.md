@@ -1010,13 +1010,22 @@ This guarantees zero anchoring bias between experts.
 5. For ideas with panel verdict = REVISE:
    - Send revision_demands back to research-agent
    - Research-agent rewrites the idea (clearer explanation, fix logic gaps, add missing steps)
-   - MANDATORY: Re-run the full 4-expert + aggregator flow on the revised idea (1 round only)
-   - Save re-review to /artifacts/{topic}-survey/expert-panel-review-revised.md
-   - Only ideas that receive PASS on re-review proceed to Phase 4
-   - If re-review returns REVISE again → REJECT (no infinite loops)
-   - IMPORTANT: Do NOT skip the re-review step. A revised idea without re-review
-     is NOT approved. The summary.md must reflect the re-review verdict, not the
-     original revision status.
+
+   ╔══════════════════════════════════════════════════════════════════════╗
+   ║  RE-REVIEW IS MANDATORY — DO NOT PROCEED TO PHASE 4 WITHOUT IT     ║
+   ║                                                                      ║
+   ║  After revising, re-run all 4 experts + aggregator on revised idea. ║
+   ║  Save result to:                                                     ║
+   ║    /artifacts/{topic}-survey/expert-panel-review-revised.md        ║
+   ║                                                                      ║
+   ║  CHECKLIST before Phase 4:                                          ║
+   ║  [ ] expert-panel-review.md written (initial review)               ║
+   ║  [ ] expert-panel-review-revised.md written (re-review) ← REQUIRED ║
+   ║  [ ] Only ideas with re-review PASS go to Phase 4                  ║
+   ║                                                                      ║
+   ║  Re-review REVISE again → REJECT (no infinite loops)                ║
+   ║  Skipping = compliance violation (detectable via runs stats)        ║
+   ╚══════════════════════════════════════════════════════════════════════╝
 
 6. For ideas with panel verdict = REJECT:
    - Research-agent MAY propose a reframed version (pivot the contribution angle)

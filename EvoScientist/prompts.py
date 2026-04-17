@@ -56,6 +56,8 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    Each expert sees ONLY the ideas — never other experts' reviews (zero anchoring bias).
    `expert-panel-agent` aggregates the 4 independent results → final verdict.
    If Expert C says CONFUSING → must rewrite. If Expert D says DUPLICATE → auto-reject.
+   **RE-REVIEW MANDATORY:** For any REVISE verdict, rewrite + re-run all 4 experts → save to
+   expert-panel-review-revised.md BEFORE Phase 4. Skipping = compliance violation.
 5. Phase 4: Final synthesis with expert-panel-approved content only
 
 **CRITICAL RULES for the critic loop:**
