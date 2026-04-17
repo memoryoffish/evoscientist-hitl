@@ -992,6 +992,111 @@ def runs_report(
     )
 
 
+@runs_app.command("diff")
+def runs_diff(
+    run_a: str = typer.Argument(..., help="First run name (older / baseline)"),
+    run_b: str = typer.Argument(..., help="Second run name (newer / comparison)"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+):
+    """Compare two runs: artifact counts, idea survival, and summary diff.
+
+    Example:
+      evoscientist runs diff kv-cache-v1 kv-cache-v2
+    """
+    import difflib
+
+    runs_dir = _get_runs_dir(workdir)
+    dir_a = runs_dir / run_a
+    dir_b = runs_dir / run_b
+
+    if not dir_a.exists():
+        console.print(f"[red]Run not found: {run_a}[/red]")
+        raise typer.Exit(1)
+    if not dir_b.exists():
+        console.print(f"[red]Run not found: {run_b}[/red]")
+        raise typer.Exit(1)
+
+    from ..tools.run_inspector import _read_run_status_json
+
+    def _artifacts(run_dir: Path) -> list[str]:
+        arts_dir = run_dir / "artifacts"
+        if not arts_dir.exists():
+            return []
+        return sorted(str(p.relative_to(arts_dir)) for p in arts_dir.rglob("*") if p.is_file())
+
+    def _read_best_summary(run_dir: Path) -> str:
+        arts = run_dir / "artifacts"
+        if not arts.exists():
+            return ""
+        for pattern in ["**/summary-plain.*.md", "**/summary.md", "**/summary-plain.md"]:
+            matches = sorted(arts.glob(pattern))
+            if matches:
+                return matches[0].read_text(encoding="utf-8", errors="replace")
+        return ""
+
+    arts_a = _artifacts(dir_a)
+    arts_b = _artifacts(dir_b)
+    status_a = _read_run_status_json(dir_a)
+    status_b = _read_run_status_json(dir_b)
+
+    console.print(f"\n[bold cyan]Diff:[/bold cyan] {run_a}  →  {run_b}\n")
+
+    # --- Status comparison ---
+    table = Table(show_header=True, title="Run Metadata")
+    table.add_column("Field")
+    table.add_column(run_a, style="yellow")
+    table.add_column(run_b, style="green")
+    for key in ("run_status", "started_at", "ended_at", "current_phase"):
+        table.add_row(key, status_a.get(key, "—"), status_b.get(key, "—"))
+    table.add_row("artifacts", str(len(arts_a)), str(len(arts_b)))
+    table.add_row("size", _format_size(_run_size(dir_a)), _format_size(_run_size(dir_b)))
+    console.print(table)
+
+    # --- Artifact diff (files added / removed) ---
+    set_a = set(arts_a)
+    set_b = set(arts_b)
+    added = sorted(set_b - set_a)
+    removed = sorted(set_a - set_b)
+    if added:
+        console.print(f"\n[green bold]Files added in {run_b} ({len(added)}):[/green bold]")
+        for f in added[:20]:
+            console.print(f"  [green]+  {f}[/green]")
+    if removed:
+        console.print(f"\n[red bold]Files removed from {run_a} ({len(removed)}):[/red bold]")
+        for f in removed[:20]:
+            console.print(f"  [red]-  {f}[/red]")
+
+    # --- Summary text diff ---
+    summary_a = _read_best_summary(dir_a)
+    summary_b = _read_best_summary(dir_b)
+    if summary_a and summary_b:
+        lines_a = summary_a.splitlines(keepends=True)
+        lines_b = summary_b.splitlines(keepends=True)
+        diff = list(difflib.unified_diff(
+            lines_a, lines_b,
+            fromfile=f"{run_a}/summary",
+            tofile=f"{run_b}/summary",
+            n=2,
+        ))
+        if diff:
+            console.print(f"\n[bold]Summary diff (first 60 lines):[/bold]")
+            for line in diff[:60]:
+                if line.startswith("+"):
+                    console.print(f"[green]{line.rstrip()}[/green]")
+                elif line.startswith("-"):
+                    console.print(f"[red]{line.rstrip()}[/red]")
+                else:
+                    console.print(f"[dim]{line.rstrip()}[/dim]")
+            if len(diff) > 60:
+                console.print(f"[dim]... {len(diff) - 60} more diff lines[/dim]")
+        else:
+            console.print("\n[green]Summaries are identical.[/green]")
+    elif not summary_a:
+        console.print(f"\n[yellow]No summary found for {run_a}[/yellow]")
+    elif not summary_b:
+        console.print(f"\n[yellow]No summary found for {run_b}[/yellow]")
+
+
 # =============================================================================
 # Config commands
 # =============================================================================
