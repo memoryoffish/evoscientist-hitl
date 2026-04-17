@@ -1098,6 +1098,127 @@ def runs_diff(
 
 
 # ---------------------------------------------------------------------------
+# Critic score helpers
+# ---------------------------------------------------------------------------
+
+def _parse_critic_review(text: str) -> dict:
+    """Parse a critic-N.md file and return score/verdict summary."""
+    import re
+
+    scores = [float(m) for m in re.findall(r"\*\*Score:\s*(\d+(?:\.\d+)?)/10\*\*", text)]
+    scores += [float(m) for m in re.findall(r"\*\*Score:\*\*\s+(\d+(?:\.\d+)?)/10", text)]
+    avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
+
+    # Executive summary table counts
+    def _count(label: str) -> int:
+        m = re.search(rf"\|\s*\*{{0,2}}{re.escape(label)}\*{{0,2}}\s*\|\s*\*{{0,2}}(\d+)", text)
+        return int(m.group(1)) if m else 0
+
+    total = _count("Total methods evaluated")
+    pass_ = _count("PASS")
+    revise = _count("REVISE")
+    fail = _count("FAIL")
+    pivot = _count("PIVOT")
+
+    # Fallback: count per-method verdicts if executive summary not found
+    if total == 0 and len(scores) > 0:
+        total = len(scores)
+        per_verdicts = re.findall(r"\*\*Verdict:\*\*\s+(PASS|REVISE|FAIL|REJECT)", text)
+        pass_ = per_verdicts.count("PASS")
+        revise = per_verdicts.count("REVISE")
+        fail = per_verdicts.count("FAIL") + per_verdicts.count("REJECT")
+
+    kill_m = re.search(r"Kill rate[^|]*\|\s*\*{0,2}(\d+)%", text)
+    kill_rate = int(kill_m.group(1)) if kill_m else None
+
+    return {
+        "total": total,
+        "pass_": pass_,
+        "revise": revise,
+        "fail": fail,
+        "pivot": pivot,
+        "avg_score": avg_score,
+        "kill_rate": kill_rate,
+        "score_count": len(scores),
+    }
+
+
+@runs_app.command("critic")
+def runs_critic(
+    run: str = typer.Argument(..., help="Run name to show critic score evolution"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+):
+    """Show critic score evolution across Phase 3 iterations for a run.
+
+    Example:
+      evoscientist runs critic loop-p2-r3
+    """
+    import re
+
+    runs_dir = _get_runs_dir(workdir)
+    run_dir = runs_dir / run
+    if not run_dir.exists():
+        console.print(f"[red]Run not found: {run}[/red]")
+        raise typer.Exit(1)
+
+    arts = run_dir / "artifacts"
+    if not arts.exists():
+        console.print(f"[yellow]No artifacts in {run}[/yellow]")
+        raise typer.Exit(1)
+
+    critic_files = sorted(arts.rglob("critic-*.md"))
+    if not critic_files:
+        console.print(f"[yellow]No critic review files found in {run}[/yellow]")
+        raise typer.Exit(1)
+
+    def _iter_label(p: Path) -> str:
+        m = re.search(r"critic-(\w+)\.md$", p.name)
+        return m.group(1) if m else p.name
+
+    rounds = []
+    for cf in critic_files:
+        label = _iter_label(cf)
+        text = cf.read_text(encoding="utf-8", errors="replace")
+        stats = _parse_critic_review(text)
+        rounds.append((label, stats))
+
+    console.print(f"\n[bold cyan]Critic Score Evolution:[/bold cyan] {run}\n")
+
+    table = Table(show_header=True)
+    table.add_column("Round")
+    table.add_column("Total", justify="right")
+    table.add_column("Avg Score", justify="right")
+    table.add_column("PASS", justify="right")
+    table.add_column("REVISE", justify="right")
+    table.add_column("FAIL/PIVOT", justify="right")
+    table.add_column("Kill Rate", justify="right")
+
+    for label, s in rounds:
+        score_str = f"[bold]{s['avg_score']}[/bold]" if s["avg_score"] >= 7.0 else f"[yellow]{s['avg_score']}[/yellow]"
+        kill_str = (f"[green]{s['kill_rate']}%[/green]" if s["kill_rate"] and s["kill_rate"] >= 30
+                    else f"[yellow]{s['kill_rate']}%[/yellow]" if s["kill_rate"] is not None
+                    else "[dim]—[/dim]")
+        table.add_row(
+            label,
+            str(s["total"]) if s["total"] else str(s["score_count"]),
+            score_str,
+            f"[green]{s['pass_']}[/green]" if s["pass_"] else "0",
+            f"[yellow]{s['revise']}[/yellow]" if s["revise"] else "0",
+            str(s["fail"] + s["pivot"]) if (s["fail"] + s["pivot"]) else "0",
+            kill_str,
+        )
+
+    console.print(table)
+
+    # Score trend summary
+    scores_by_round = [s["avg_score"] for _, s in rounds if s["avg_score"] > 0]
+    if len(scores_by_round) >= 2:
+        delta = round(scores_by_round[-1] - scores_by_round[0], 1)
+        trend = f"[green]+{delta}[/green]" if delta > 0 else f"[red]{delta}[/red]" if delta < 0 else "[dim]±0[/dim]"
+        console.print(f"Score trend: {scores_by_round[0]} → {scores_by_round[-1]} ({trend} over {len(rounds)} rounds)")
+
+
+# ---------------------------------------------------------------------------
 # Expert panel stats helpers
 # ---------------------------------------------------------------------------
 
