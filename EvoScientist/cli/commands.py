@@ -1097,6 +1097,222 @@ def runs_diff(
         console.print(f"\n[yellow]No summary found for {run_b}[/yellow]")
 
 
+# ---------------------------------------------------------------------------
+# Expert panel stats helpers
+# ---------------------------------------------------------------------------
+
+def _parse_expert_panel(text: str) -> dict:
+    """Parse expert-panel-review.md and return verdict counts.
+
+    Returns dict with keys:
+      total, pass_, revise, reject,
+      concern_a, concern_b, concern_c, concern_d (counts of non-PASS per expert)
+    """
+    import re
+
+    total = pass_ = revise = reject = 0
+    concern = {"a": 0, "b": 0, "c": 0, "d": 0}
+
+    # Format 1: newer per-method headers
+    # "### Panel Verdict: ✅ PASS"  / "⚠️ REVISE" / "❌ REJECT"
+    panel_verdicts = re.findall(
+        r"###\s+Panel Verdict:\s+[✅⚠️❌🚫]*\s*(PASS|REVISE|REJECT)",
+        text,
+    )
+    if panel_verdicts:
+        for v in panel_verdicts:
+            total += 1
+            if v == "PASS":
+                pass_ += 1
+            elif v == "REVISE":
+                revise += 1
+            else:
+                reject += 1
+        # Individual expert verdicts: "### Expert A (Systems): ✅ PASS" / "⚠️ REVISE"
+        for label, key in [("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")]:
+            hits = re.findall(
+                rf"###\s+Expert {label}[^:]*:\s+[✅⚠️❌🚫]*\s*(PASS|REVISE|REJECT|CONCERN|DUPLICATE|CONFUSING)",
+                text,
+            )
+            concern[key] = sum(1 for h in hits if h != "PASS")
+
+    # Format 2: "- **Overall:** REVISE/REJECT/PASS"
+    if not panel_verdicts:
+        overall_hits = re.findall(r"\*\*Overall:\*\*\s+(PASS|REVISE|REJECT)", text)
+        for v in overall_hits:
+            total += 1
+            if v == "PASS":
+                pass_ += 1
+            elif v == "REVISE":
+                revise += 1
+            else:
+                reject += 1
+        # Parse the summary table — find the section, then parse line by line to
+        # avoid cross-line regex confusion.
+        # Table rows: | Method | PASS | **CONCERN** | PASS | PASS | REVISE |
+        concern_keywords = {"CONCERN", "CONFUSING", "DUPLICATE", "REVISE", "REJECT"}
+        header_keywords = {"Systems", "Theory", "Clarity", "Art", "Method", "Overall"}
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("|") or not line.endswith("|"):
+                continue
+            parts = [p.strip().strip("*").strip() for p in line.split("|")]
+            # parts[0] = "" (before first |), parts[-1] = "" (after last |)
+            # content parts = parts[1:-1]
+            cols = parts[1:-1]
+            # Expect at least 6 columns: Method, A, B, C, D, Overall
+            if len(cols) < 6:
+                continue
+            # Skip header and separator rows
+            if any(h in cols[0] for h in header_keywords):
+                continue
+            if cols[0].startswith("-") or cols[0].startswith("="):
+                continue
+            for i, key in enumerate(["a", "b", "c", "d"]):
+                cell = cols[i + 1].upper()
+                if any(kw in cell for kw in concern_keywords):
+                    concern[key] += 1
+
+    return {
+        "total": total,
+        "pass_": pass_,
+        "revise": revise,
+        "reject": reject,
+        "concern_a": concern["a"],
+        "concern_b": concern["b"],
+        "concern_c": concern["c"],
+        "concern_d": concern["d"],
+    }
+
+
+def _find_expert_panel_file(run_dir: Path) -> Path | None:
+    arts = run_dir / "artifacts"
+    if not arts.exists():
+        return None
+    matches = list(arts.rglob("expert-panel-review.md"))
+    return matches[0] if matches else None
+
+
+@runs_app.command("stats")
+def runs_stats(
+    run: str | None = typer.Argument(None, help="Run name for detailed breakdown (omit for all runs)"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    all_runs: bool = typer.Option(False, "--all", help="Include non-completed runs"),
+):
+    """Show expert panel verdict statistics across runs.
+
+    Without a run name: cross-run summary table.
+    With a run name: detailed expert breakdown for that run.
+
+    Example:
+      evoscientist runs stats
+      evoscientist runs stats kv-cache-v2
+    """
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        return
+
+    from ..tools.run_inspector import _read_run_status_json
+
+    if run:
+        # --- Detailed single-run breakdown ---
+        run_dir = runs_dir / run
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run}[/red]")
+            raise typer.Exit(1)
+        panel_file = _find_expert_panel_file(run_dir)
+        if not panel_file:
+            console.print(f"[yellow]No expert-panel-review.md found in {run}[/yellow]")
+            raise typer.Exit(1)
+        text = panel_file.read_text(encoding="utf-8", errors="replace")
+        stats = _parse_expert_panel(text)
+        total = stats["total"]
+        if total == 0:
+            console.print("[yellow]Could not parse any verdicts from expert panel review.[/yellow]")
+            raise typer.Exit(1)
+
+        console.print(f"\n[bold cyan]Expert Panel Stats:[/bold cyan] {run}\n")
+
+        verdict_table = Table(title="Verdicts", show_header=True)
+        verdict_table.add_column("Verdict")
+        verdict_table.add_column("Count", justify="right")
+        verdict_table.add_column("Rate", justify="right")
+        verdict_table.add_row("[green]PASS[/green]", str(stats["pass_"]), f"{100*stats['pass_']//total}%")
+        verdict_table.add_row("[yellow]REVISE[/yellow]", str(stats["revise"]), f"{100*stats['revise']//total}%")
+        verdict_table.add_row("[red]REJECT[/red]", str(stats["reject"]), f"{100*stats['reject']//total}%")
+        verdict_table.add_row("[bold]TOTAL[/bold]", str(total), "")
+        console.print(verdict_table)
+
+        expert_table = Table(title="Expert Concerns (non-PASS verdicts)", show_header=True)
+        expert_table.add_column("Expert")
+        expert_table.add_column("Concerns", justify="right")
+        expert_table.add_column("Rate", justify="right")
+        for label, key in [
+            ("A — Systems", "concern_a"),
+            ("B — Theory", "concern_b"),
+            ("C — Clarity", "concern_c"),
+            ("D — Prior Art", "concern_d"),
+        ]:
+            n = stats[key]
+            expert_table.add_row(label, str(n), f"{100*n//total if total else 0}%")
+        console.print(expert_table)
+        return
+
+    # --- Cross-run summary ---
+    run_dirs = sorted(
+        [d for d in runs_dir.iterdir() if d.is_dir()],
+        key=lambda d: d.stat().st_mtime,
+        reverse=True,
+    )
+
+    rows = []
+    for run_dir in run_dirs:
+        status_json = _read_run_status_json(run_dir)
+        if not all_runs and status_json.get("run_status", "unknown") not in ("completed", "running"):
+            continue
+        panel_file = _find_expert_panel_file(run_dir)
+        if not panel_file:
+            continue
+        text = panel_file.read_text(encoding="utf-8", errors="replace")
+        stats = _parse_expert_panel(text)
+        if stats["total"] == 0:
+            continue
+        rows.append((run_dir.name, stats, status_json.get("run_status", "unknown")))
+
+    if not rows:
+        console.print("[yellow]No runs with expert panel data found.[/yellow]")
+        return
+
+    table = Table(title="Expert Panel Statistics — All Runs", show_header=True)
+    table.add_column("Run", no_wrap=True)
+    table.add_column("Total", justify="right")
+    table.add_column("PASS", justify="right")
+    table.add_column("REVISE", justify="right")
+    table.add_column("REJECT", justify="right")
+    table.add_column("B%", justify="right", header_style="yellow", style="yellow")
+    table.add_column("D%", justify="right", header_style="magenta", style="magenta")
+
+    for run_name, stats, status in rows:
+        total = stats["total"]
+        b_pct = f"{100*stats['concern_b']//total}%" if total else "—"
+        d_pct = f"{100*stats['concern_d']//total}%" if total else "—"
+        reject_style = "red" if stats["reject"] > 0 else ""
+        table.add_row(
+            run_name,
+            str(total),
+            f"[green]{stats['pass_']}[/green]",
+            f"[yellow]{stats['revise']}[/yellow]",
+            f"[{reject_style}]{stats['reject']}[/{reject_style}]" if reject_style else str(stats["reject"]),
+            b_pct,
+            d_pct,
+        )
+
+    console.print()
+    console.print(table)
+    console.print("[dim]B% = Expert B (Theory) concern rate  |  D% = Expert D (Prior Art) concern rate[/dim]\n")
+
+
 # =============================================================================
 # Config commands
 # =============================================================================
