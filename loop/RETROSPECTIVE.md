@@ -1,7 +1,7 @@
-# EvoScientist Framework Improvements — V1-V39 Retrospective
+# EvoScientist Framework Improvements — V1-V41 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V39, loop continues)
+**Status:** Active (V41, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -90,6 +90,7 @@ Extract insight from completed runs without re-running them.
 | `runs critic` — formats | V35 | 5 score formats parsed; ASCII sparkline ▁▂▃▄▅▆▇█ after score trend |
 | `runs stats --all` — Totals | V36 | Aggregate row: total methods, PASS/REVISE/REJECT counts, avg critic rounds |
 | `runs similar` | V38 | Cross-run TF-IDF method deduplication; handles V3+ and early Idea N formats |
+| `runs search` | V40 | Full-text regex search across all run artifacts, keyword highlighting, context lines |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
@@ -134,6 +135,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V32 | `CHANGELOG.md` updated to V31 (9 missing entries added) |
 | V37 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V36 |
 | V39 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V38; `runs --help` lists all 10 commands |
+| V41 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V40; `runs --help` lists `search` |
 
 ---
 
@@ -197,6 +199,6 @@ evoscientist runs open <run>                # open in Finder
 ## Remaining Gaps
 
 1. **Re-review compliance** — SKILL.md V21 strengthens enforcement, but only verifiable by running a new run
-2. **Cross-run idea deduplication** — V38 `runs similar` implemented TF-IDF; currently only 3 runs have parseable crystallized-methods.md; other runs use formats not yet handled
+2. **Cross-run idea deduplication** — V38 `runs similar` implemented TF-IDF (3 runs parseable); `runs search` (V40) can find related ideas across all 32 runs by keyword
 3. **Phase timeline accuracy** — V29/V31 mtime inference is approximate; exact per-phase data requires a new run with V28's `phase_log` instrumentation
 4. **Expert panel re-review rate** — 5/5 historical runs non-compliant; V21 enforcement only applies to future runs

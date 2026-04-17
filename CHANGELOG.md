@@ -4,6 +4,24 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V41 — CHANGELOG/RETROSPECTIVE to V40 (2026-04-18)
+
+CHANGELOG updated to V40. RETROSPECTIVE updated to V41: Theme 4 extends
+to V40 `runs search`, Remaining Gaps revised.
+
+## V40 — `runs search` Full-Text Artifact Search (2026-04-18)
+
+New `evoscientist runs search <keyword> [run]` command: full-text search
+across `runs/*/artifacts/*.md` with regex support, keyword highlighting,
+context lines, file glob filter, and per-run grouping. Results capped at 50
+by default. Updated `runs --help` to list `search`.
+
+```bash
+evoscientist runs search "attention sink"          # all runs
+evoscientist runs search "DQKV" loop-p2-r3         # one run
+evoscientist runs search "KV.*eviction" --case     # regex
+```
+
 ## V39 — `runs --help` Updated + CHANGELOG/RETROSPECTIVE to V38 (2026-04-18)
 
 `runs` callback help text now lists all 10 subcommands including `timeline` and
