@@ -1,0 +1,242 @@
+"""Run inspector tools for the supervisor agent.
+
+Provides read-only visibility into ongoing EvoScientist runs:
+  - list_runs()             — list all runs sorted by recency
+  - get_run_status()        — infer current Phase from artifact files
+  - read_run_artifact()     — read a specific artifact file
+  - inject_research_note()  — write a supervisor note the main agent will see
+  - get_run_log_tail()      — tail the run's log file
+"""
+
+import os
+from datetime import datetime, UTC
+from pathlib import Path
+from typing import Any
+
+from langchain_core.tools import tool
+
+from ..paths import RUNS_DIR as _RUNS_DIR
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _runs_dir() -> Path:
+    return Path(_RUNS_DIR)
+
+
+def _run_dir(run_name: str) -> Path:
+    return _runs_dir() / run_name
+
+
+def _format_size(n_bytes: int) -> str:
+    if n_bytes < 1024:
+        return f"{n_bytes}B"
+    if n_bytes < 1024 ** 2:
+        return f"{n_bytes / 1024:.1f}KB"
+    return f"{n_bytes / 1024 ** 2:.1f}MB"
+
+
+def _rel_time(mtime: float) -> str:
+    delta = int(datetime.now(UTC).timestamp() - mtime)
+    if delta < 60:
+        return "just now"
+    if delta < 3600:
+        return f"{delta // 60}m ago"
+    if delta < 86400:
+        return f"{delta // 3600}h ago"
+    return f"{delta // 86400}d ago"
+
+
+_PHASE_SIGNALS = [
+    ("Phase 5", ["translation", "translated"]),
+    ("Phase 4.5", ["explainer", "plain", "summary-plain"]),
+    ("Phase 4", ["summary.md", "report.md"]),
+    ("Phase 3.5", ["expert-panel-review"]),
+    ("Phase 3", ["critic-", "crystalliz"]),
+    ("Phase 2.5", ["questioner", "questions"]),
+    ("Phase 2", ["iteration", "research-iter"]),
+    ("Phase 1", ["papers", "search", "arxiv"]),
+]
+
+
+def _infer_phase(artifact_files: list[str]) -> str:
+    names = " ".join(f.lower() for f in artifact_files)
+    for phase, signals in _PHASE_SIGNALS:
+        if any(s in names for s in signals):
+            return phase
+    return "Phase 0 (starting)"
+
+
+# ---------------------------------------------------------------------------
+# Tools
+# ---------------------------------------------------------------------------
+
+
+@tool
+def list_runs(limit: int = 20) -> list[dict[str, Any]]:
+    """List all EvoScientist runs, most-recently-modified first.
+
+    Returns a list of dicts with keys:
+      run_name, last_modified, age, artifact_count, phase, has_supervisor_note
+    """
+    runs_dir = _runs_dir()
+    if not runs_dir.exists():
+        return []
+
+    entries = []
+    for child in runs_dir.iterdir():
+        if not child.is_dir():
+            continue
+        artifacts_dir = child / "artifacts"
+        artifact_files: list[str] = []
+        if artifacts_dir.exists():
+            for root, _, files in os.walk(artifacts_dir):
+                artifact_files.extend(files)
+        mtime = child.stat().st_mtime
+        has_note = (child / "supervisor-note.md").exists()
+        entries.append({
+            "run_name": child.name,
+            "last_modified": datetime.fromtimestamp(mtime, UTC).isoformat(),
+            "age": _rel_time(mtime),
+            "artifact_count": len(artifact_files),
+            "phase": _infer_phase(artifact_files),
+            "has_supervisor_note": has_note,
+        })
+
+    entries.sort(key=lambda e: e["last_modified"], reverse=True)
+    return entries[:limit]
+
+
+@tool
+def get_run_status(run_name: str) -> dict[str, Any]:
+    """Get detailed status of a specific run.
+
+    Returns current phase, list of artifact files with sizes and ages,
+    supervisor note content (if any), and log file tail (last 20 lines).
+    """
+    run_dir = _run_dir(run_name)
+    if not run_dir.exists():
+        return {"error": f"Run '{run_name}' not found"}
+
+    artifacts_dir = run_dir / "artifacts"
+    artifact_files = []
+    if artifacts_dir.exists():
+        for root, _, files in os.walk(artifacts_dir):
+            rel_root = Path(root).relative_to(artifacts_dir)
+            for f in sorted(files):
+                fpath = Path(root) / f
+                stat = fpath.stat()
+                artifact_files.append({
+                    "path": str(rel_root / f),
+                    "size": _format_size(stat.st_size),
+                    "age": _rel_time(stat.st_mtime),
+                })
+
+    phase = _infer_phase([a["path"] for a in artifact_files])
+
+    supervisor_note = ""
+    note_path = run_dir / "supervisor-note.md"
+    if note_path.exists():
+        supervisor_note = note_path.read_text(encoding="utf-8")
+
+    log_tail = ""
+    for log_name in ["log.txt", f"{run_name}-log.txt", "run.log"]:
+        log_path = run_dir.parent / log_name
+        if not log_path.exists():
+            log_path = run_dir / log_name
+        if log_path.exists():
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            log_tail = "\n".join(lines[-20:])
+            break
+
+    return {
+        "run_name": run_name,
+        "phase": phase,
+        "artifact_files": artifact_files,
+        "supervisor_note": supervisor_note,
+        "log_tail": log_tail,
+    }
+
+
+@tool
+def read_run_artifact(run_name: str, filename: str) -> str:
+    """Read the content of a specific artifact file from a run.
+
+    filename can be a relative path like 'kv-routing-test/summary.md'.
+    Returns the file content as a string (truncated to 8000 chars if very large).
+    """
+    run_dir = _run_dir(run_name)
+    if not run_dir.exists():
+        return f"Error: Run '{run_name}' not found"
+
+    artifacts_dir = run_dir / "artifacts"
+    candidate = artifacts_dir / filename
+    if not candidate.exists():
+        # Try without artifacts prefix
+        candidate = run_dir / filename
+    if not candidate.exists():
+        # Search for filename inside artifacts_dir
+        matches = list(artifacts_dir.rglob(Path(filename).name)) if artifacts_dir.exists() else []
+        if not matches:
+            return f"Error: File '{filename}' not found in run '{run_name}'"
+        candidate = matches[0]
+
+    content = candidate.read_text(encoding="utf-8", errors="replace")
+    if len(content) > 8000:
+        return content[:8000] + f"\n\n[... truncated at 8000 chars, total {len(content)} chars ...]"
+    return content
+
+
+@tool
+def inject_research_note(run_name: str, note: str) -> str:
+    """Write a supervisor note to a running research session.
+
+    The note is saved to {run_dir}/supervisor-note.md. The main agent reads
+    this file on its next context load (via the workspace context mechanism).
+    Successive calls APPEND to the note file with a timestamp header.
+
+    Args:
+        run_name: Name of the run to inject into (e.g. 'kv-routing-v2')
+        note: The guidance to inject (e.g. 'Focus on layer-adaptive methods only')
+    """
+    run_dir = _run_dir(run_name)
+    if not run_dir.exists():
+        return f"Error: Run '{run_name}' not found"
+
+    note_path = run_dir / "supervisor-note.md"
+    ts = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    header = f"\n\n---\n## Supervisor Note — {ts}\n\n"
+    with open(note_path, "a", encoding="utf-8") as f:
+        if not note_path.exists() or note_path.stat().st_size == 0:
+            f.write(f"# Supervisor Notes for run: {run_name}\n")
+        f.write(header + note.strip() + "\n")
+
+    return f"Note injected to {note_path}. The research agent will see it on next context load."
+
+
+@tool
+def get_run_log_tail(run_name: str, lines: int = 50) -> str:
+    """Get the last N lines of a run's log file.
+
+    Looks for log files in the runs parent directory (e.g. runs/{run_name}-log.txt)
+    and inside the run directory. Returns a message if no log file is found.
+    """
+    run_dir = _run_dir(run_name)
+    if not run_dir.exists():
+        return f"Error: Run '{run_name}' not found"
+
+    candidates = [
+        run_dir.parent / f"{run_name}-log.txt",
+        run_dir.parent / f"{run_name}.log",
+        run_dir / "log.txt",
+        run_dir / "run.log",
+    ]
+    for log_path in candidates:
+        if log_path.exists():
+            content = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            tail = content[-lines:] if len(content) > lines else content
+            return f"Log: {log_path}\n---\n" + "\n".join(tail)
+
+    return f"No log file found for run '{run_name}'. Checked: {[str(c) for c in candidates]}"
