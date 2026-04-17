@@ -22,7 +22,9 @@ from .agent import (
     _deduplicate_run_name,
     _load_agent,
     _shorten_path,
+    setup_run_log_file,
     snapshot_skills_for_run,
+    teardown_run_log_file,
 )
 from .channel import (
     ChannelMessage,
@@ -1411,6 +1413,7 @@ def _main_callback(
     # Snapshot skills into run directory for per-run isolation
     if effective_mode == "run" and workspace_dir:
         snapshot_skills_for_run(workspace_dir)
+        setup_run_log_file(workspace_dir, debug=debug)
 
     if prompt:
         # Single-shot mode: wrap in persistent checkpointer
@@ -1440,22 +1443,30 @@ def _main_callback(
         import nest_asyncio  # type: ignore[import-untyped]
 
         nest_asyncio.apply()
-        asyncio.get_event_loop().run_until_complete(_single_shot())
+        try:
+            asyncio.get_event_loop().run_until_complete(_single_shot())
+        finally:
+            if effective_mode == "run":
+                teardown_run_log_file()
     else:
         # Interactive mode (default) — checkpointer managed inside cmd_interactive
-        cmd_interactive(
-            show_thinking=show_thinking,
-            channel_send_thinking=effective_channel_thinking,
-            workspace_dir=workspace_dir,
-            workspace_fixed=workspace_fixed,
-            mode=effective_mode,
-            model=config.model,
-            provider=config.provider,
-            run_name=name,
-            thread_id=thread_id,
-            ui_backend=config.ui_backend,
-            config=config,
-        )
+        try:
+            cmd_interactive(
+                show_thinking=show_thinking,
+                channel_send_thinking=effective_channel_thinking,
+                workspace_dir=workspace_dir,
+                workspace_fixed=workspace_fixed,
+                mode=effective_mode,
+                model=config.model,
+                provider=config.provider,
+                run_name=name,
+                thread_id=thread_id,
+                ui_backend=config.ui_backend,
+                config=config,
+            )
+        finally:
+            if effective_mode == "run":
+                teardown_run_log_file()
 
 
 def _configure_logging(debug: bool = False):

@@ -142,10 +142,14 @@ def get_run_status(run_name: str) -> dict[str, Any]:
         supervisor_note = note_path.read_text(encoding="utf-8")
 
     log_tail = ""
-    for log_name in ["log.txt", f"{run_name}-log.txt", "run.log"]:
-        log_path = run_dir.parent / log_name
-        if not log_path.exists():
-            log_path = run_dir / log_name
+    # V8: primary log is run_dir/log.txt; fall back to legacy locations
+    log_candidates = [
+        run_dir / "log.txt",
+        run_dir / "run.log",
+        run_dir.parent / f"{run_name}-log.txt",
+        run_dir.parent / f"{run_name}.log",
+    ]
+    for log_path in log_candidates:
         if log_path.exists():
             lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
             log_tail = "\n".join(lines[-20:])
@@ -228,10 +232,10 @@ def get_run_log_tail(run_name: str, lines: int = 50) -> str:
         return f"Error: Run '{run_name}' not found"
 
     candidates = [
+        run_dir / "log.txt",  # V8: primary location written by setup_run_log_file()
+        run_dir / "run.log",
         run_dir.parent / f"{run_name}-log.txt",
         run_dir.parent / f"{run_name}.log",
-        run_dir / "log.txt",
-        run_dir / "run.log",
     ]
     for log_path in candidates:
         if log_path.exists():
