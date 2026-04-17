@@ -4,6 +4,35 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V36 — `runs stats --all` Cross-Run Totals Summary (2026-04-18)
+
+Cross-run aggregate row below `runs stats --all` table: total methods, PASS/REVISE/REJECT
+counts, and average critic rounds across all runs with expert panel data.
+Historical data: 30 methods across 6 runs, 20% PASS rate, avg 3.0 critic rounds.
+
+## V35 — `runs critic` Multi-Format Score Parsing + ASCII Sparkline (2026-04-18)
+
+`_parse_critic_review` now handles 5 score formats (Format 3: `**Verdict Score:** X/10`,
+Format 4: JSON `"overall"`, Format 5: summary table header detection). Fixed
+val-kvcache-v3 showing 0 scores for all rounds. Added ASCII sparkline (▁▂▃▄▅▆▇█)
+after score trend line.
+
+## V34 — Expert Panel Format 3 Parser Fix (2026-04-18)
+
+`_parse_expert_panel` now handles `### FINAL VERDICT: REVISE` format (val-kvcache-v3
+style) with non-standard expert verdict vocabulary (NEEDS_WORK, SHAKY, MOSTLY_CLEAR).
+val-kvcache-v3 correctly identified as the only run with expert panel re-review ✓.
+
+## V33 — Timeline Bottleneck Marker + Critic# Column (2026-04-18)
+
+`runs timeline --all`: slowest phase marked with `⚠` in red (Phase 3 Critic, avg 23m).
+`runs stats` single-run: new "Critic rounds" line showing critic file names.
+`runs stats --all`: new "Critic#" column.
+
+## V32 — CHANGELOG Updated to V31 (2026-04-18)
+
+CHANGELOG.md updated to cover V23-V31 (9 missing versions added).
+
 ## V31 — `runs timeline --all` (2026-04-18)
 
 Cross-run phase duration averages using mtime inference. Shows Avg/Min/Max/Runs

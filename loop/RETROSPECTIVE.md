@@ -1,7 +1,7 @@
-# EvoScientist Framework Improvements — V1-V24 Retrospective
+# EvoScientist Framework Improvements — V1-V36 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V30, loop continues)
+**Status:** Active (V37, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -85,8 +85,12 @@ Extract insight from completed runs without re-running them.
 | `runs check <run>` | V23 | Per-phase deliverable checklist (16 checks across Phases 1-5) |
 | `runs check --all` | V24→V27 | V24: wide 18-col matrix; V27: compact 3-col missing-items format |
 | `runs timeline <run>` | V28-V29 | Phase duration timeline, retroactive mtime inference for pre-V28 runs |
+| `runs timeline --all` | V31 | Cross-run phase duration averages (Avg/Min/Max/Runs) with ⚠ bottleneck marker |
+| `runs stats` — Critic# | V33 | Critic round count column in cross-run table; single-run critic file list |
+| `runs critic` — formats | V35 | 5 score formats parsed; ASCII sparkline ▁▂▃▄▅▆▇█ after score trend |
+| `runs stats --all` — Totals | V36 | Aggregate row: total methods, PASS/REVISE/REJECT counts, avg critic rounds |
 
-**Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation).
+**Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
 ### Theme 5: Pipeline Quality
 
@@ -100,7 +104,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V21 | `prompts.py` — inline RE-REVIEW MANDATORY reminder at Phase 3.5 |
 | V28 | `report_phase()` accumulates `phase_log` array for per-phase duration analysis |
 
-### Theme 6: UX Polish (V26-V29)
+### Theme 6: UX Polish (V26-V36)
 
 Smaller improvements to the human-in-the-loop experience.
 
@@ -110,6 +114,11 @@ Smaller improvements to the human-in-the-loop experience.
 | V27 | `runs check --all` redesigned from wide matrix → compact 3-col missing-items format |
 | V28 | `runs timeline` command — phase log + duration table |
 | V29 | `runs timeline` retroactive mtime inference for pre-V28 runs; `status` shows phase elapsed time |
+| V31 | `runs timeline --all` — cross-run phase benchmarks, ⚠ bottleneck marker (Phase 3 Critic avg 23m) |
+| V33 | `runs timeline --all` slowest phase highlighted; `runs stats` Critic# column added |
+| V34 | `_parse_expert_panel` Format 3 — handles `### FINAL VERDICT:` + non-standard verdict vocab |
+| V35 | `_parse_critic_review` Formats 3-5 — Verdict Score, JSON overall, summary table; sparkline |
+| V36 | `runs stats --all` cross-run totals row (total methods, PASS/REVISE/REJECT, avg critic rounds) |
 
 ### Theme 7: Documentation
 
@@ -121,6 +130,8 @@ Smaller improvements to the human-in-the-loop experience.
 | V22 | `CHANGELOG.md` updated to V22; `evoscientist status` added |
 | V25 | `loop/RETROSPECTIVE.md` — V1-V24 full retrospective |
 | V30 | `RETROSPECTIVE.md` updated to V30 |
+| V32 | `CHANGELOG.md` updated to V31 (9 missing entries added) |
+| V37 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V36 |
 
 ---
 
@@ -184,6 +195,6 @@ evoscientist runs open <run>                # open in Finder
 ## Remaining Gaps
 
 1. **Re-review compliance** — SKILL.md V21 strengthens enforcement, but only verifiable by running a new run
-2. **Cross-run idea deduplication** — Same idea appearing in multiple runs isn't tracked (needs TF-IDF or embedding similarity)
-3. **Phase timeline accuracy** — V29 mtime inference is approximate; exact data requires a new run with V28's `phase_log`
-4. **`runs timeline --all`** — Cross-run average phase duration not yet implemented
+2. **Cross-run idea deduplication** — Same idea appearing in multiple runs isn't tracked (needs TF-IDF or embedding similarity across summary.md files)
+3. **Phase timeline accuracy** — V29/V31 mtime inference is approximate; exact per-phase data requires a new run with V28's `phase_log` instrumentation
+4. **Expert panel re-review rate** — 5/5 historical runs non-compliant; V21 enforcement only applies to future runs
