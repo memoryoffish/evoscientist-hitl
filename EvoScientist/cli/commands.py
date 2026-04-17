@@ -905,6 +905,93 @@ def runs_cleanup(
     console.print(f"[green]Deleted {len(candidates)} runs ({_format_size(total_size)}).[/green]")
 
 
+@runs_app.command("report")
+def runs_report(
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    output: str = typer.Option("RESULTS.md", "--output", "-o", help="Output file path"),
+    completed_only: bool = typer.Option(
+        True, "--completed-only/--all", help="Include only completed runs (default: True)"
+    ),
+):
+    """Generate a cross-run research report.
+
+    Collects summaries from all runs and writes a single RESULTS.md overview.
+
+    Example:
+      evoscientist runs report
+      evoscientist runs report --all --output ALL_RUNS.md
+    """
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print(f"[yellow]Runs directory not found: {runs_dir}[/yellow]")
+        return
+
+    from ..tools.run_inspector import _read_run_status_json, _rel_time
+
+    sections: list[str] = []
+    run_dirs = sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+
+    found = 0
+    skipped = 0
+    for run_dir in run_dirs:
+        if not run_dir.is_dir():
+            continue
+        status_data = _read_run_status_json(run_dir)
+        rs = status_data.get("status", "unknown")
+        if completed_only and rs not in ("completed", "unknown"):
+            skipped += 1
+            continue
+
+        artifacts_dir = run_dir / "artifacts"
+        if not artifacts_dir.exists():
+            continue
+
+        # Collect summaries: prefer summary-plain.*.md, fallback to summary.md
+        summary_text = ""
+        for pattern in ["**/summary-plain.*.md", "**/summary.md", "**/summary-plain.md"]:
+            matches = sorted(artifacts_dir.glob(pattern))
+            if matches:
+                # Take the first match (usually the target-topic one)
+                summary_text = matches[0].read_text(encoding="utf-8", errors="replace")
+                break
+
+        if not summary_text:
+            continue
+
+        mtime_str = _rel_time(run_dir.stat().st_mtime)
+        started = status_data.get("started_at", "")
+        ended = status_data.get("ended_at", "")
+        time_str = f"started {started}" if started else f"last modified {mtime_str}"
+        if ended:
+            time_str += f" → ended {ended}"
+
+        sections.append(
+            f"## {run_dir.name}\n\n"
+            f"**Status:** {rs}  |  **{time_str}**\n\n"
+            + summary_text.strip()
+        )
+        found += 1
+
+    if not sections:
+        console.print("[yellow]No runs with summaries found.[/yellow]")
+        return
+
+    report_path = Path(output) if Path(output).is_absolute() else runs_dir.parent / output
+    report = (
+        f"# EvoScientist Research Report\n\n"
+        f"**Generated:** {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}  \n"
+        f"**Runs included:** {found}  \n"
+        f"**Workspace:** {runs_dir}\n\n"
+        "---\n\n"
+        + "\n\n---\n\n".join(sections)
+    )
+    report_path.write_text(report, encoding="utf-8")
+    console.print(
+        f"[green]Report written:[/green] {report_path}  "
+        f"[dim]({found} runs, {skipped} skipped)[/dim]"
+    )
+
+
 # =============================================================================
 # Config commands
 # =============================================================================
