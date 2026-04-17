@@ -79,9 +79,9 @@ checklist gate passes or 5 iterations are reached.
 │  Phase 4.5                                                              │
 │  ┌──────────────┐                                                       │
 │  │ explainer     │◀──── (after Phase 4 complete)                        │
-│  │ (plain lang   │   ┌──────────────────────────────────────────┐       │
-│  │  + Mermaid   │──▶│ /artifacts/{topic}-survey/                │       │
-│  │  + analogies)│   │   └── summary-plain.md  (non-specialist)  │       │
+│  │ (mechanism    │   ┌──────────────────────────────────────────┐       │
+│  │  TriAttn 5段  │──▶│ /artifacts/{topic}-survey/                │       │
+│  │  + Mermaid)   │   │   └── summary-plain.md  (ML researcher)  │       │
 │  └──────────────┘   └──────────────────────────────────────────┘       │
 │  Phase 5                                                                │
 │  ┌──────────────┐                                                       │
@@ -608,7 +608,7 @@ for iteration in 1..5:
     
     **Combination Synergy Enforcement (see C2 in checklist):**
     - Critic MUST apply the Combination Synergy Gate to every "A + B" method.
-    - Methods without proven synergy use threshold 6.5 (not 6.0).
+    - Methods without proven synergy use threshold  7.5 (not 6.0).
     - Methods with no synergy argument at all: capped at 5.5 (auto-REVISE).
     
     **Panel Funnel Rule (send more ideas to expert panel):**
@@ -719,7 +719,7 @@ contribution. The critic must demand WHY A+B > A + B individually.
 
 **Scoring adjustment for combination methods:**
 - Combination with proven synergy (1 of 3 above): normal scoring (threshold 6.0)
-- Combination with claimed but unverified synergy: threshold raised to **6.5**
+- Combination with claimed but unverified synergy: threshold raised to **7.5**
 - Combination with no synergy argument: capped at 5.5 (auto-REVISE)
 
 #### D. Cross-Paper Insights
@@ -964,6 +964,11 @@ The critic-agent checks novelty and depth. But a novel, deep idea can still be:
 
 ### Protocol
 
+**Architecture: Experts A/B/C/D run in separate independent subagent contexts.**
+Each expert sees ONLY the idea list, never other experts' reviews. The aggregator
+(expert-panel-agent) combines the 4 independent verdicts after all experts finish.
+This guarantees zero anchoring bias between experts.
+
 ```
 # After critic PASS:
 1. Collect all critic-approved ideas (with tier, diagram, metrics)
@@ -972,13 +977,23 @@ The critic-agent checks novelty and depth. But a novel, deep idea can still be:
    critic should reach the expert panel. If the critic approved an idea
    that the crystallizer killed (flow leak), drop it here and log the
    inconsistency to killed-ideas.md.
-3. Send FILTERED ideas to expert-panel-agent as a batch
-4. Expert panel returns per-idea verdicts
+
+3. INDEPENDENT EXPERT REVIEWS (4 separate subagent calls, each sees only the idea list):
+   a. Call expert-a-agent with ONLY the filtered idea list → get expert_a JSON
+   b. Call expert-b-agent with ONLY the filtered idea list → get expert_b JSON
+   c. Call expert-c-agent with ONLY the filtered idea list → get expert_c JSON
+   d. Call expert-d-agent with ONLY the filtered idea list → get expert_d JSON
+   ⚠ Do NOT pass one expert's result to another expert. Independence is mandatory.
+
+4. AGGREGATE: Call expert-panel-agent with all 4 expert JSONs combined.
+   expert-panel-agent applies verdict rules and returns per-idea panel_verdict.
+   Save full combined result (all 4 expert reviews + aggregated verdicts) to
+   /artifacts/{topic}-survey/expert-panel-review.md
 
 5. For ideas with panel verdict = REVISE:
    - Send revision_demands back to research-agent
    - Research-agent rewrites the idea (clearer explanation, fix logic gaps, add missing steps)
-   - MANDATORY: Re-submit revised idea to expert-panel-agent for re-review (1 round only)
+   - MANDATORY: Re-run the full 4-expert + aggregator flow on the revised idea (1 round only)
    - Save re-review to /artifacts/{topic}-survey/expert-panel-review-revised.md
    - Only ideas that receive PASS on re-review proceed to Phase 4
    - If re-review returns REVISE again → REJECT (no infinite loops)
@@ -989,27 +1004,34 @@ The critic-agent checks novelty and depth. But a novel, deep idea can still be:
 6. For ideas with panel verdict = REJECT:
    - Research-agent MAY propose a reframed version (pivot the contribution angle)
    - If reframed: the reframed idea MUST go back through the critic loop (Phase 3)
-     from iteration 1, then re-enter the expert panel if it passes the critic.
+     from iteration 1, then re-enter the full expert panel if it passes the critic.
      A reframed idea is a NEW idea — it does NOT inherit the original's approval.
    - If no viable reframe: DROP the idea entirely and log to killed-ideas.md.
    - IMPORTANT: Reframed ideas NEVER go directly into final output without
      passing both the critic loop AND expert panel review.
 
-7. Save panel review to /artifacts/{topic}-survey/expert-panel-review.md
+7. (Already done in step 4.) expert-panel-review.md is written after aggregation.
 ```
 
 ### What Gets Checked
 
-| Expert | Kills ideas that are... | Example demand |
-|--------|-------------------------|----------------|
-| **A (Systems)** | Unbuildable, missing pipeline steps | "Your diagram skips the frame-pair detection step — HOW do you identify causal frames?" |
-| **B (Theory)** | Logically unsound, metrics from thin air | "You claim 15% improvement but cite no basis — R-KV's 10%→100% is for text reasoning, not video" |
-| **C (Clarity)** | Confusing, jargon-heavy, unclear motivation | "I read this 3 times and still don't know what 'causal frame head' means — define it with an example" |
+| Expert | Agent | Kills ideas that are... | Example demand |
+|--------|-------|-------------------------|----------------|
+| **A (Systems)** | `expert-a-agent` | Unbuildable, missing pipeline steps | "Your diagram skips the frame-pair detection step — HOW do you identify causal frames?" |
+| **B (Theory)** | `expert-b-agent` | Logically unsound, metrics from thin air | "You claim 15% improvement but cite no basis — R-KV's 10%→100% is for text reasoning, not video" |
+| **C (Clarity)** | `expert-c-agent` | Confusing, jargon-heavy, unclear motivation | "I read this 3 times and still don't know what 'causal frame head' means — define it with an example" |
+| **D (Prior Art)** | `expert-d-agent` | Duplicate of existing published method | "This is EVICPRESS (arXiv:2412.XXXXX) with a different dataset — not novel" |
 
-### Key Rule
+### Key Rules
 
 **If Expert C says CONFUSING, the idea MUST be rewritten** — no exceptions.
 An idea that only its author can understand is not publishable.
+
+**If Expert D says DUPLICATE (with paper ID), the idea is auto-REJECTED.**
+A contribution that already exists in the literature cannot be published.
+
+**All 4 experts review independently — zero cross-contamination.**
+Each expert (A/B/C/D) is a separate subagent invocation that sees ONLY the ideas.
 
 ---
 
@@ -1199,42 +1221,52 @@ An idea that only its author can understand is not publishable.
 
 ---
 
-## Phase 4.5: Plain-Language Explainer (after Phase 4 complete)
+## Phase 4.5: Mechanism-Level Explainer (after Phase 4 complete)
 
-**Goal:** 把 summary.md 的密集技术语言翻译成非专家能读懂的版本。**这不是中文翻译**（那是 Phase 5），是概念翻译——给"懂 ML 基础但不懂本领域细节"的人看。
+**Goal:** 把 summary.md 的密集技术描述展开为机制级讲解。读者是**懂 transformer/attention 但不在本子领域做过研究的 ML 研究者**，不是非专业读者。产出要让他们能在组会上用专业术语复述每个 method 的机制。**这不是中文翻译**（那是 Phase 5），也**不是外行版**——是 TriAttention 风格的 observation → hypothesis → prediction → algorithm → why-sound 展开。
 
 **重要：Phase 4.5 在 Phase 4 全部完成后、Phase 5 之前运行。不参与 idea 生成/评审流程。**
 
 ### Why This Phase Exists
 
-summary.md 是投稿级别的密集技术文档，per-head quantization / attention sinks / heavy-hitter eviction 这些术语对非专家是劝退的。审稿人能读懂，但框架的用户/合作者/跨领域读者读不懂——他们需要先理解这个 idea 在干什么、为什么重要，才能判断要不要投入。
+summary.md 是投稿级密集文档：一句话就要求读者熟悉 `per-head quant × attention entropy × RoPE phase` 整个 stack。跨子领域的 ML 同行（做 vision、RL、training infra 的研究者）读不懂，但他们有能力也有动机理解机制——他们要的不是图书馆比喻，而是"observation 是什么、假设是什么、算法为什么这样设计、为什么不破坏 softmax 语义"。Phase 4.5 把这条推理链显式铺开。
 
 ### Steps (orchestrator)
 
 1. 将以下文件发送给 **explainer-agent**：
    - `summary.md`（必须）
    - `crystallized-methods.md`（必须，含每个 idea 的完整规格）
-   - `killed-ideas.md`（可选，用于"从失败中学什么"部分）
+   - `killed-ideas.md`（可选，用于"边界"部分）
+   - `expert-panel-review.md`（可选，用于"reviewer 会问什么"部分）
 
 2. 输出 `summary-plain.md` 到 `/artifacts/{topic}-survey/summary-plain.md`
 
 3. 产出结构要求（explainer-agent 内置，orchestrator 不需要指定）：
-   - **TL;DR 开头** — 2 段讲清楚领域问题 + 一个日常类比
-   - **一句话导览** — 每个 idea 一行
-   - **每个 idea 独立 section**：一句话核心、为什么值得做、Mermaid 图、ASCII fallback、关键数字、投稿前景
-   - **失败回顾** — 3-5 个典型 killed idea 用人话解释
+   - **背景段** — 2-4 段专业术语描述：问题定义（给符号 + scaling 公式）、SOTA 方法族、共同 bottleneck。不要日常类比开头。
+   - **一句话导览** — 每个 METHOD 一行（名字 + tier + grade + 一句机制概括）
+   - **每个 METHOD 独立 section，TriAttention 五段论**：
+     1. 具体观察（带数字/位置/条件）
+     2. 假设（机制性事实）
+     3. 可验证预测（measurable proxy）
+     4. 算法（伪代码 5-15 行）
+     5. 为什么 sound（串起上面四段）
+   - **两张图** per METHOD：数据流 Mermaid + 机制核心 Mermaid/ASCII（label 用专业术语原文）
+   - **关键数字 + 失败 mode + reviewer 会问什么**
+   - **被杀 idea 的边界** — 不是"从失败学什么"，而是"本子领域哪条方向已饱和、别再做"
 
 4. 验证产出：
    - summary-plain.md 存在
    - 至少一个 ` ```mermaid ` 代码块
-   - 每个 summary.md 中的 METHOD idea 都有对应的 `## Idea N` section
+   - 每个 summary.md 中的 METHOD idea 都有对应的 `## Method N` section
 
 ### Key Rules
 
-- explainer-agent **不做中文翻译**——产出中英混合（英文保留技术术语，中文说人话）。Phase 5 会继续翻译 summary-plain.md 到 zh/
-- explainer-agent **不加新内容**——不提新 idea、不评 grade、不补充 insight
-- explainer-agent **必须有图**——Mermaid 首选，ASCII 备份。禁止占位图或 TBD
-- explainer-agent **必须有类比**——每个 idea 至少一个贯穿全文的日常类比
+- **不做中文翻译**——产出中英混排（技术术语保留英文，推理用中文）。Phase 5 后续翻译全文
+- **不加新内容**——不提新 idea、不评 grade、不补 insight
+- **必须有图**——Mermaid 首选，ASCII 备份。占位图/TBD 不允许
+- **禁止日常类比**——图书馆、笔记本、做菜、行李、档案柜等不能出现。读者是 ML 研究者，不需要外行比喻
+- **术语不降档**——`attention sink`、`heavy-hitter`、`per-channel quant`、`RoPE` 等原文出现
+- **数字完整保留**——PPL、压缩比、arXiv ID、table 编号不改写不近似
 
 ### Output Validation
 
@@ -1243,8 +1275,10 @@ plain = f"/artifacts/{topic}-survey/summary-plain.md"
 assert file_exists(plain)
 assert "```mermaid" in read(plain), "Phase 4.5 FAILED: no Mermaid diagram"
 method_idea_count = count_method_ideas(summary.md)
-assert count_occurrences(read(plain), "## Idea") >= method_idea_count, \
-    "Phase 4.5 FAILED: missing plain-language section for some METHOD idea"
+assert count_occurrences(read(plain), "## Method") >= method_idea_count, \
+    "Phase 4.5 FAILED: missing mechanism-level section for some METHOD idea"
+# Anti-analogy check (soft): 如果文本中出现 "图书馆|笔记本|做菜|行李|档案柜|想象一下|就像一个"，
+# warn 但不 fail（explainer 应已避开，此处是 safety net）。
 ```
 
 ---

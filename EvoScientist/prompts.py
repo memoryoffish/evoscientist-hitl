@@ -48,11 +48,13 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    - At least 1 idea has closest_prior_art identified with novelty justified
    - [Full Mode] At least 1 idea's core assumption validated by pilot code
    - Critic overall score ≥ 6
-4. Phase 3.5: **EXPERT PANEL** — 4 experts independently review:
-   - Expert A (systems): buildable? pipeline complete?
-   - Expert B (theory): logic sound? metrics grounded?
-   - Expert C (clarity): understandable by outsiders?
-   - Expert D (prior art): ⭐ reads method sections to verify novelty gap
+4. Phase 3.5: **EXPERT PANEL** — 4 experts, each in their own independent subagent context:
+   - `expert-a-agent` (systems): buildable? pipeline complete?
+   - `expert-b-agent` (theory): logic sound? metrics grounded?
+   - `expert-c-agent` (clarity): understandable by outsiders?
+   - `expert-d-agent` (prior art): searches arXiv/S2 to verify novelty gap
+   Each expert sees ONLY the ideas — never other experts' reviews (zero anchoring bias).
+   `expert-panel-agent` aggregates the 4 independent results → final verdict.
    If Expert C says CONFUSING → must rewrite. If Expert D says DUPLICATE → auto-reject.
 5. Phase 4: Final synthesis with expert-panel-approved content only
 
@@ -80,6 +82,8 @@ The survey emphasizes what typical surveys miss:
 - **Contradictions** between papers that suggest unexplored spaces
 - **Ablation insights** with exact numbers, not summaries
 - **Genuinely novel ideas** verified as unpublished by the critic
+- **Community signals** from GitHub trending repos, HuggingFace models/spaces, and PapersWithCode SOTA
+- **Very recent work** (last 90 days) — ideas should BUILD ON the frontier, not just cite classics
 
 ## Research Lifecycle (when applicable)
 For end-to-end research projects, the recommended skill sequence is:
