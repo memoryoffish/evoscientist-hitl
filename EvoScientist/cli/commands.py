@@ -932,6 +932,7 @@ def runs_callback(ctx: typer.Context):
       critic    Critic score evolution across Phase 3 rounds
       timeline  Phase duration timeline (--all for cross-run benchmarks)
       similar   Cross-run method deduplication via TF-IDF similarity
+      search    Full-text search across run artifacts
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2320,6 +2321,111 @@ def runs_similar(
         f"\n[dim]{len(pairs)} pair(s) shown. "
         "Red ≥0.65 (likely duplicate), Yellow ≥0.50 (related), White ≥threshold.[/dim]"
     )
+
+
+@runs_app.command("search")
+def runs_search(
+    keyword: Annotated[str, typer.Argument(help="Search term (regex supported)")],
+    run: Annotated[str | None, typer.Argument(help="Specific run name (omit for all runs)")] = None,
+    file_pattern: Annotated[str, typer.Option("--file", "-f", help="Glob pattern for artifact files")] = "*.md",
+    context_lines: Annotated[int, typer.Option("--context", "-C", help="Lines of context around match")] = 1,
+    case_sensitive: Annotated[bool, typer.Option("--case/--no-case", help="Case-sensitive search")] = False,
+    max_results: Annotated[int, typer.Option("--max", "-n", help="Max results to show")] = 50,
+):
+    """Full-text search across run artifacts.
+
+    \b
+    Searches markdown files in runs/*/artifacts/ for a keyword or regex.
+    Results show the run, file, and matching line with context.
+
+    \b
+    Examples:
+      evoscientist runs search "attention sink"            # all runs
+      evoscientist runs search "DQKV" loop-p2-r3          # one run
+      evoscientist runs search "quantiz" --file critic-*.md
+      evoscientist runs search "KV.*eviction" --case       # case-sensitive regex
+    """
+    flags = 0 if case_sensitive else re.IGNORECASE
+    try:
+        pattern = re.compile(keyword, flags)
+    except re.error as exc:
+        console.print(f"[red]Invalid regex:[/red] {exc}")
+        raise typer.Exit(1)
+
+    runs_root = Path("runs")
+    if not runs_root.exists():
+        console.print("[yellow]No runs/ directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    if run:
+        run_dirs = [runs_root / run]
+        if not run_dirs[0].exists():
+            console.print(f"[red]Run not found:[/red] {run}")
+            raise typer.Exit(1)
+    else:
+        run_dirs = sorted(d for d in runs_root.iterdir() if d.is_dir())
+
+    total_hits = 0
+    current_run: str | None = None
+
+    for run_dir in run_dirs:
+        artifacts_dir = run_dir / "artifacts"
+        if not artifacts_dir.exists():
+            continue
+        md_files = sorted(artifacts_dir.rglob(file_pattern))
+        for md_file in md_files:
+            try:
+                lines = md_file.read_text(errors="replace").splitlines()
+            except OSError:
+                continue
+
+            file_hits: list[tuple[int, str]] = []
+            for idx, line in enumerate(lines):
+                if pattern.search(line):
+                    file_hits.append((idx, line))
+
+            if not file_hits:
+                continue
+
+            if total_hits >= max_results:
+                break
+
+            run_name = run_dir.name
+            rel_path = md_file.relative_to(artifacts_dir)
+
+            if run_name != current_run:
+                console.print(f"\n[bold cyan]{run_name}[/bold cyan]")
+                current_run = run_name
+
+            console.print(f"  [dim]{rel_path}[/dim]")
+            for lineno, line in file_hits[:5]:  # max 5 hits per file
+                # context
+                start = max(0, lineno - context_lines)
+                end = min(len(lines), lineno + context_lines + 1)
+                for ci in range(start, end):
+                    prefix = f"  [green]{ci + 1:4d}[/green] " if ci == lineno else f"  [dim]{ci + 1:4d}[/dim] "
+                    raw = lines[ci].rstrip()
+                    # highlight match
+                    if ci == lineno:
+                        highlighted = pattern.sub(lambda m: f"[bold yellow]{escape(m.group())}[/bold yellow]", escape(raw))
+                        console.print(f"{prefix}{highlighted}")
+                    else:
+                        console.print(f"{prefix}[dim]{escape(raw)}[/dim]")
+                if len(file_hits) > 5:
+                    console.print(f"  [dim]  … {len(file_hits) - 5} more match(es) in this file[/dim]")
+            total_hits += len(file_hits)
+
+        if total_hits >= max_results:
+            break
+
+    if total_hits == 0:
+        console.print(f"[yellow]No matches for[/yellow] [bold]{escape(keyword)}[/bold]")
+        if run is None:
+            console.print("[dim]Try: --file '*.md' or check the pattern[/dim]")
+    else:
+        console.print(f"\n[dim]{total_hits} match(es) found.[/dim]")
+        if total_hits >= max_results:
+            console.print(f"[dim]Results capped at {max_results}. Use --max to see more.[/dim]")
 
 
 # =============================================================================
