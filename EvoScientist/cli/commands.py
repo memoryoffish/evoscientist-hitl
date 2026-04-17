@@ -667,6 +667,46 @@ def status(
         console.print(f"  PID:       {pid}")
     console.print(f"  Artifacts: {artifact_count} files  ({_format_size(_run_size(run_dir))})")
 
+    # Pipeline check summary
+    arts_path = run_dir / "artifacts"
+    if arts_path.exists():
+        topic_dirs = [d for d in arts_path.iterdir() if d.is_dir()]
+        if topic_dirs:
+            td = max(topic_dirs, key=lambda d: d.stat().st_mtime)
+            has_revise = False
+            panel_f = td / "expert-panel-review.md"
+            if panel_f.exists():
+                ptxt = panel_f.read_text(encoding="utf-8", errors="replace")
+                has_revise = bool(re.search(r"\*\*Overall:\*\*\s+REVISE|Panel Verdict:.*REVISE", ptxt))
+
+            def _has(glob: str) -> bool:
+                return any(True for _ in td.glob(glob))
+
+            _checks = [
+                ("landscape.md",                   True,       (td / "landscape.md").exists()),
+                ("deep-analysis.md",               True,       (td / "deep-analysis.md").exists()),
+                ("questions.md",                   True,       (td / "questions.md").exists()),
+                ("crystallized-methods.md",        True,       (td / "crystallized-methods.md").exists()),
+                ("critic-reviews/",                True,       _has("critic-reviews/critic-*.md")),
+                ("expert-panel-review.md",         True,       (td / "expert-panel-review.md").exists()),
+                ("expert-panel-review-revised.md", has_revise, (td / "expert-panel-review-revised.md").exists()),
+                ("summary.md",                     True,       (td / "summary.md").exists()),
+                ("report.md",                      True,       (td / "report.md").exists()),
+                ("summary-plain.md",               True,       (td / "summary-plain.md").exists()),
+            ]
+            n_mandatory = sum(1 for _, m, _ in _checks if m)
+            n_passed = sum(1 for _, m, f in _checks if m and f)
+            fails = [lbl for lbl, m, f in _checks if m and not f]
+            if not fails:
+                console.print(f"  Pipeline:  {n_passed}/{n_mandatory} mandatory  [green]✓ all passed[/green]")
+            else:
+                _pstyle = "yellow" if len(fails) <= 2 else "red"
+                _fail_str = ", ".join(fails)
+                console.print(
+                    f"  Pipeline:  {n_passed}/{n_mandatory} mandatory  "
+                    f"[{_pstyle}]{len(fails)} fail(s): {_fail_str}[/{_pstyle}]"
+                )
+
     # Supervisor note
     note_file = run_dir / "supervisor-note.md"
     if note_file.exists():
