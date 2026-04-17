@@ -2328,6 +2328,7 @@ def runs_search(
     keyword: Annotated[str, typer.Argument(help="Search term (regex supported)")],
     run: Annotated[str | None, typer.Argument(help="Specific run name (omit for all runs)")] = None,
     file_pattern: Annotated[str, typer.Option("--file", "-f", help="Glob pattern for artifact files")] = "*.md",
+    artifact_type: Annotated[str | None, typer.Option("--type", "-t", help="Artifact type: critic, expert, summary, methods, landscape, gap, questions, iterations, killed, report")] = None,
     context_lines: Annotated[int, typer.Option("--context", "-C", help="Lines of context around match")] = 1,
     case_sensitive: Annotated[bool, typer.Option("--case/--no-case", help="Case-sensitive search")] = False,
     max_results: Annotated[int, typer.Option("--max", "-n", help="Max results to show")] = 50,
@@ -2339,17 +2340,48 @@ def runs_search(
     Results show the run, file, and matching line with context.
 
     \b
+    Artifact types (--type):
+      critic      critic-*.md files (Phase 3 critic reviews)
+      expert      expert-panel-review*.md
+      summary     summary.md / summary-plain*.md
+      methods     crystallized-methods.md
+      landscape   landscape.md / deep-analysis.md
+      gap         gap-map.md
+      questions   questions.md
+      iterations  iterations/iteration-*.md
+      killed      killed-ideas.md
+      report      report.md
+
+    \b
     Examples:
       evoscientist runs search "attention sink"            # all runs
       evoscientist runs search "DQKV" loop-p2-r3          # one run
-      evoscientist runs search "quantiz" --file critic-*.md
+      evoscientist runs search "outlier" --type critic     # critic files only
       evoscientist runs search "KV.*eviction" --case       # case-sensitive regex
     """
+    _TYPE_GLOBS: dict[str, list[str]] = {
+        "critic":     ["*/critic-reviews/critic-*.md", "critic-*.md"],
+        "expert":     ["*/expert-panel-review*.md", "expert-panel-review*.md"],
+        "summary":    ["*/summary*.md", "summary*.md"],
+        "methods":    ["*/crystallized-methods*.md", "crystallized-methods*.md"],
+        "landscape":  ["*/landscape.md", "*/deep-analysis.md", "landscape.md", "deep-analysis.md"],
+        "gap":        ["*/gap-map.md", "gap-map.md"],
+        "questions":  ["*/questions.md", "questions.md"],
+        "iterations": ["*/iterations/iteration-*.md"],
+        "killed":     ["*/killed-ideas.md", "killed-ideas.md"],
+        "report":     ["*/report.md", "report.md"],
+    }
+
     flags = 0 if case_sensitive else re.IGNORECASE
     try:
         pattern = re.compile(keyword, flags)
     except re.error as exc:
         console.print(f"[red]Invalid regex:[/red] {exc}")
+        raise typer.Exit(1)
+
+    if artifact_type and artifact_type not in _TYPE_GLOBS:
+        known = ", ".join(sorted(_TYPE_GLOBS))
+        console.print(f"[red]Unknown type '[/red]{artifact_type}[red]'. Known:[/red] {known}")
         raise typer.Exit(1)
 
     runs_root = Path("runs")
@@ -2372,7 +2404,18 @@ def runs_search(
         artifacts_dir = run_dir / "artifacts"
         if not artifacts_dir.exists():
             continue
-        md_files = sorted(artifacts_dir.rglob(file_pattern))
+        if artifact_type:
+            globs = _TYPE_GLOBS[artifact_type]
+            seen: set[Path] = set()
+            md_files_set: list[Path] = []
+            for g in globs:
+                for p in artifacts_dir.glob(g):
+                    if p not in seen:
+                        seen.add(p)
+                        md_files_set.append(p)
+            md_files = sorted(md_files_set)
+        else:
+            md_files = sorted(artifacts_dir.rglob(file_pattern))
         for md_file in md_files:
             try:
                 lines = md_file.read_text(errors="replace").splitlines()
