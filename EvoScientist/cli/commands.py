@@ -878,6 +878,7 @@ def runs_callback(ctx: typer.Context):
       diff      Compare two runs (artifacts + summary)
     \b
     Analytics:
+      check     Pipeline completeness checklist (which phases ran?)
       stats     Expert panel verdict statistics across runs
       critic    Critic score evolution across Phase 3 rounds
     """
@@ -1049,6 +1050,103 @@ def runs_open(
         return
 
     console.print(f"[green]Opened:[/green] {target}")
+
+
+@runs_app.command("check")
+def runs_check(
+    run: str = typer.Argument(..., help="Run name to check"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+):
+    """Check pipeline completeness — verify all mandatory deliverables exist.
+
+    Shows a pass/fail checklist for each phase, immediately revealing which
+    phases were skipped or incomplete.
+
+    Example:
+      evoscientist runs check kv-cache-v2
+    """
+    runs_dir = _get_runs_dir(workdir)
+    run_dir = runs_dir / run
+    if not run_dir.exists():
+        console.print(f"[red]Run not found: {run}[/red]")
+        raise typer.Exit(1)
+
+    arts = run_dir / "artifacts"
+    if not arts.exists():
+        console.print(f"[yellow]No artifacts directory in {run}[/yellow]")
+        raise typer.Exit(1)
+
+    # Find the topic artifact directory (first subdirectory of artifacts/)
+    topic_dirs = [d for d in arts.iterdir() if d.is_dir()]
+    if not topic_dirs:
+        console.print(f"[yellow]No topic directory found in artifacts/[/yellow]")
+        raise typer.Exit(1)
+    topic_dir = max(topic_dirs, key=lambda d: d.stat().st_mtime)
+
+    def check(name: str, paths: list[str], mandatory: bool = True) -> tuple[bool, str]:
+        for p in paths:
+            candidate = topic_dir / p
+            if candidate.exists():
+                return True, str(candidate.relative_to(topic_dir))
+        return False, ""
+
+    def has_any(glob: str) -> bool:
+        return any(True for _ in topic_dir.glob(glob))
+
+    # Re-review compliance
+    has_revise = False
+    panel_file = topic_dir / "expert-panel-review.md"
+    if panel_file.exists():
+        text = panel_file.read_text(encoding="utf-8", errors="replace")
+        import re
+        revise_count = len(re.findall(r"\*\*Overall:\*\*\s+REVISE|Panel Verdict:.*REVISE", text))
+        has_revise = revise_count > 0
+
+    checks = [
+        # (phase_label, mandatory, found, note)
+        ("Phase 1  — Landscape", True, (topic_dir / "landscape.md").exists(), "landscape.md"),
+        ("Phase 1.5 — Trend Scout", False, has_any("landscape*.md"), "landscape.md (trend appended)"),
+        ("Phase 2  — Deep Analysis", True, (topic_dir / "deep-analysis.md").exists(), "deep-analysis.md"),
+        ("Phase 2.25— Gap Map", False, (topic_dir / "gap-map.md").exists(), "gap-map.md"),
+        ("Phase 2.5 — Sketches", True, (topic_dir / "questions.md").exists(), "questions.md"),
+        ("Phase 3  — Crystallized", True, (topic_dir / "crystallized-methods.md").exists(), "crystallized-methods.md"),
+        ("Phase 3  — Critic ≥1", True, has_any("critic-reviews/critic-*.md"), "critic-reviews/critic-N.md"),
+        ("Phase 3  — Iterations", False, has_any("iterations/iteration-*.md"), "iterations/iteration-N.md"),
+        ("Phase 3  — Killed ideas", False, (topic_dir / "killed-ideas.md").exists(), "killed-ideas.md"),
+        ("Phase 3.5 — Expert Panel", True, (topic_dir / "expert-panel-review.md").exists(), "expert-panel-review.md"),
+        ("Phase 3.5 — Re-Review ⚠", has_revise, (topic_dir / "expert-panel-review-revised.md").exists(), "expert-panel-review-revised.md"),
+        ("Phase 4  — Summary", True, (topic_dir / "summary.md").exists(), "summary.md"),
+        ("Phase 4  — Report", True, (topic_dir / "report.md").exists(), "report.md"),
+        ("Phase 4.5 — Plain summary", True, (topic_dir / "summary-plain.md").exists(), "summary-plain.md ⭐"),
+        ("Phase 5  — ZH summary", False, (topic_dir / "zh" / "summary.zh.md").exists(), "zh/summary.zh.md"),
+        ("Phase 5  — ZH plain", False, (topic_dir / "zh" / "summary-plain.zh.md").exists(), "zh/summary-plain.zh.md"),
+    ]
+
+    console.print(f"\n[bold cyan]Pipeline Check:[/bold cyan] {run}  [dim]({topic_dir.name})[/dim]\n")
+
+    passed = 0
+    failed_mandatory = 0
+    for label, mandatory, found, note in checks:
+        if found:
+            icon = "[green]✓[/green]"
+            passed += 1
+        elif mandatory:
+            icon = "[red bold]✗[/red bold]"
+            failed_mandatory += 1
+        else:
+            icon = "[yellow]–[/yellow]"
+        mand_str = "" if not mandatory else " [dim](mandatory)[/dim]"
+        console.print(f"  {icon}  {label:<28} {note}{mand_str}")
+
+    total_mandatory = sum(1 for _, m, _, _ in checks if m)
+    console.print()
+    if failed_mandatory == 0:
+        console.print(f"[green bold]All mandatory checks passed ({passed}/{len(checks)} total).[/green bold]")
+    else:
+        console.print(
+            f"[red bold]{failed_mandatory} mandatory check(s) failed[/red bold] "
+            f"({passed}/{len(checks)} total passed)."
+        )
 
 
 @runs_app.command("report")
