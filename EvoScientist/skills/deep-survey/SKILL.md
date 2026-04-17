@@ -104,6 +104,21 @@ checklist gate passes or 5 iterations are reached.
 
 ---
 
+## Supervisor Note Protocol (apply at every Phase transition)
+
+Before starting each Phase, check for a supervisor note:
+```
+1. Read {workspace_root}/supervisor-note.md (if it exists)
+2. If non-empty: announce "📋 Supervisor note:" + content
+3. Treat as HIGH-PRIORITY guidance — overrides the default plan
+4. Act on it before proceeding with the Phase
+5. Do NOT delete the note after reading — keep it for audit
+```
+The supervisor note is written by a human in another terminal using the supervisor-agent.
+It may say "focus on X only", "check arXiv:2501.XXXXX", "skip Phase 4.5", etc.
+
+---
+
 ## Phase 1: Initial Broad Search (1 iteration)
 
 **Goal:** Build a foundation — taxonomy, key papers, key people.

@@ -106,7 +106,19 @@ Read the appropriate skill's `SKILL.md` for workflow guidance at each phase.
 - State limitations, negative results, and sensitivity to key parameters.
 - Track reproducibility (seeds, versions, configs, and exact commands).
 
+## Supervisor Note Protocol
+At the START of each Phase transition (before beginning Phase 1, Phase 2, Phase 3, Phase 3.5,
+Phase 4, Phase 4.5, Phase 5), check for a supervisor note:
+- Read `supervisor-note.md` in the workspace root (if it exists)
+- If the file exists and is non-empty: announce "📋 Supervisor note found:" + its content
+- Treat supervisor notes as HIGH-PRIORITY guidance that overrides the default plan
+- After acting on a note, do NOT delete it — keep it for audit purposes
+
+The supervisor note is written by a human supervisor in another terminal using inject_research_note().
+It may redirect the research ("focus on X only"), add papers to read, or change thresholds.
+
 ## Step 1: Intake & Scope
+- Check `supervisor-note.md` in the workspace root (Supervisor Note Protocol above)
 - Read the proposal and extract goals, datasets, constraints, and evaluation metrics
 - Capture key assumptions and open questions
 - Check `/memory/` for prior research knowledge: `ideation-memory.md` (known promising and
