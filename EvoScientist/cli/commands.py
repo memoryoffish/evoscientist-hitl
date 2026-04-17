@@ -611,7 +611,7 @@ def supervise(
         None, "--workdir", "-w", help="Workspace root (default: current directory)"
     ),
     watch: bool = typer.Option(
-        False, "--watch", help="Poll for updates every 30 seconds"
+        False, "--watch", help="Poll for updates every 10 seconds; auto-stops when run completes/fails/crashes"
     ),
     inject: str | None = typer.Option(
         None, "--inject", "-i", help="Inject a supervisor note and exit"
@@ -629,7 +629,7 @@ def supervise(
       # Inject guidance into a running run
       evoscientist supervise kv-cache-v2 --inject "Focus on quantization only, skip eviction"
 
-      # Watch a run (updates every 30s)
+      # Watch a run (updates every 10s, auto-stops on completion)
       evoscientist supervise kv-cache-v2 --watch
     """
     import asyncio
