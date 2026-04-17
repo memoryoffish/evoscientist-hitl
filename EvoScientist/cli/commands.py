@@ -1136,7 +1136,7 @@ def _main_callback(
         from ..sessions import generate_thread_id, get_checkpointer
 
         async def _single_shot():
-            async with get_checkpointer() as checkpointer:
+            async with get_checkpointer(workspace_dir if effective_mode == "run" else None) as checkpointer:
                 console.print("[dim]Loading agent...[/dim]")
                 agent = _load_agent(
                     workspace_dir=workspace_dir,

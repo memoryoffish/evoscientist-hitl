@@ -2174,7 +2174,7 @@ def run_textual_interactive(
     # ── Entry point ─────────────────────────────────────────
 
     async def _amain() -> None:
-        async with get_checkpointer() as checkpointer:
+        async with get_checkpointer(workspace_dir if mode == "run" else None) as checkpointer:
             effective_workspace = workspace_dir
             effective_thread_id = thread_id
             resumed = False

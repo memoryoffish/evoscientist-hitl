@@ -554,7 +554,7 @@ def cmd_interactive(
 
     async def _async_main_loop():
         """Async main loop with prompt_async and channel queue checking."""
-        async with get_checkpointer() as checkpointer:
+        async with get_checkpointer(workspace_dir if mode == "run" else None) as checkpointer:
             # Handle --thread-id resume
             if thread_id:
                 resolved = await _resolve_thread_id(thread_id)

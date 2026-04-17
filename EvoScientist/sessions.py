@@ -39,8 +39,21 @@ AGENT_NAME = "EvoScientist"
 # ---------------------------------------------------------------------------
 
 
-def get_db_path() -> Path:
-    """Return ``~/.config/evoscientist/sessions.db``, creating parents."""
+def get_db_path(workspace_dir: str | Path | None = None) -> Path:
+    """Return the sessions DB path.
+
+    When *workspace_dir* is given (``--mode run`` per-run isolation), the DB
+    lives inside the run directory: ``{workspace_dir}/session.db``.  This
+    prevents concurrent runs from contending on the same SQLite WAL file and
+    keeps each run's conversation history self-contained.
+
+    Falls back to the global ``~/.config/evoscientist/sessions.db`` (daemon /
+    interactive mode) when *workspace_dir* is ``None``.
+    """
+    if workspace_dir is not None:
+        run_dir = Path(workspace_dir)
+        run_dir.mkdir(parents=True, exist_ok=True)
+        return run_dir / "session.db"
     db_dir = Path.home() / ".config" / "evoscientist"
     db_dir.mkdir(parents=True, exist_ok=True)
     return db_dir / "sessions.db"
@@ -57,9 +70,17 @@ def generate_thread_id() -> str:
 
 
 @asynccontextmanager
-async def get_checkpointer() -> AsyncIterator[AsyncSqliteSaver]:
-    """Yield an ``AsyncSqliteSaver`` connected to the global sessions DB."""
-    async with AsyncSqliteSaver.from_conn_string(str(get_db_path())) as cp:
+async def get_checkpointer(
+    workspace_dir: str | Path | None = None,
+) -> AsyncIterator[AsyncSqliteSaver]:
+    """Yield an ``AsyncSqliteSaver`` for the appropriate sessions DB.
+
+    Pass *workspace_dir* in ``--mode run`` to get per-run isolation; omit it
+    (or pass ``None``) to use the shared global DB (daemon / interactive).
+    """
+    async with AsyncSqliteSaver.from_conn_string(
+        str(get_db_path(workspace_dir))
+    ) as cp:
         yield cp
 
 

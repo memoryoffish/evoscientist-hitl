@@ -42,11 +42,11 @@ checklist gate passes or 5 iterations are reached.
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                           ORCHESTRATOR                                   │
 │                                                                          │
-│  Phase 1-2       Phase 2.25    Phase 2.5        Phase 3 (critic loop)    │
+│  Phase 1─1.5─2   Phase 2.25    Phase 2.5        Phase 3 (critic loop)  │
 │  ┌──────────┐   ┌──────────┐ ┌────────────┐ ┌───────────────────────┐  │
 │  │ research- │──▶│ gap-map  │─▶│ questioner │─▶│ ┌───────────┐ ┌────┐│  │
-│  │ agent     │   │ (覆盖矩阵)│ │(WHY?+gap)  │ │ │crystallizer│→│crit││  │
-│  │ (读论文)  │   └──────────┘ │            │ │ │(SO WHAT?)  │ │eval ││  │
+│  │ +trend    │   │ (覆盖矩阵)│ │(WHY?+gap)  │ │ │crystallizer│→│crit││  │
+│  │ scout 🔥  │   └──────────┘ │            │ │ │(SO WHAT?)  │ │eval ││  │
 │  └──────────┘                 └────────────┘ │ │kills ≥30%  │ │PASS ││  │
 │                                    │  └─────────────┘ │/FAIL/PIVOT│  │  │
 │                                    │    kills ≥30%     └─────┬────┘  │  │
@@ -76,14 +76,29 @@ checklist gate passes or 5 iterations are reached.
 │                      │   ├── report.md   (detailed)              │       │
 │                      │   └── gap-map.md  (coverage matrix)       │       │
 │                      └──────────────────────────────────────────┘       │
+│  Phase 4.5                                                              │
+│  ┌──────────────┐                                                       │
+│  │ explainer     │◀──── (after Phase 4 complete)                        │
+│  │ (plain lang   │   ┌──────────────────────────────────────────┐       │
+│  │  + Mermaid   │──▶│ /artifacts/{topic}-survey/                │       │
+│  │  + analogies)│   │   └── summary-plain.md  (non-specialist)  │       │
+│  └──────────────┘   └──────────────────────────────────────────┘       │
 │  Phase 5                                                                │
 │  ┌──────────────┐                                                       │
-│  │ translator    │◀──── (after Phase 4 complete)                        │
+│  │ translator    │◀──── (after Phase 4.5 complete)                      │
 │  │ (EN→ZH)      │   ┌──────────────────────────────────────────┐       │
 │  │ tech terms    │──▶│ /artifacts/{topic}-survey/zh/             │       │
 │  │ preserved     │   │   ├── summary.zh.md                      │       │
+│  │               │   │   ├── summary-plain.zh.md                │       │
 │  └──────────────┘   │   └── report.zh.md                        │       │
 │                      └──────────────────────────────────────────┘       │
+│  Phase 6                                                                │
+│  ┌──────────────┐                                                       │
+│  │ archive       │◀──── (after Phase 5 complete)                        │
+│  │ (cp to root)  │   ┌──────────────────────────────────────────┐       │
+│  │ merge if      │──▶│ /project-root/artifacts/{topic}-survey/   │       │
+│  │ exists        │   │   (complete copy for cross-run browsing)  │       │
+│  └──────────────┘   └──────────────────────────────────────────┘       │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -103,8 +118,12 @@ checklist gate passes or 5 iterations are reached.
 
 1. **Broad search** with `semantic_scholar_search`:
    - Query the field with `year_range` set to recent 2-3 years
-   - Find 10-15 representative papers across sub-areas
-   - **Recency check:** At least 7-8 of these must be from the last 12 months
+   - Find **30-50** representative papers across sub-areas — 不缺 token，宁多勿少
+   - **Per-subtopic completeness:** 识别出领域的所有子方向后，每个子方向至少搜 5-8 篇。
+     例如 KV cache 领域有 quantization / eviction / merging / system-level 四个子方向，
+     每个子方向至少 5 篇 → 至少 20 篇。如果某个子方向只找到 2-3 篇，说明搜索不充分，
+     换关键词继续搜直到找全。
+   - **Recency check:** At least 50% of these must be from the last 12 months
 
 2. **Latest work** with `arxiv_search(sort_by='relevance')`:
    - Search each sub-area with specific `ti:` queries
@@ -125,10 +144,85 @@ This is the foundation. It does NOT need critic review — it's just the startin
 
 ---
 
-## Phase 2: Deep Reading (1 iteration)
+## Phase 1.5: Trend Scout (after landscape, before deep reading) ⭐ NEW
+
+**Goal:** 捕获最新 90 天内的社区热点——论文、GitHub 开源项目、HuggingFace 模型/空间。
+让后续 idea 优先建立在最前沿的工作上，而不是 1-2 年前的经典论文。
+
+### Why This Phase Exists
+
+Phase 1 靠 arxiv_search 和 semantic_scholar 搜论文，但这两个来源有盲区：
+- 刚放上 arxiv 但还没被引用的论文（Semantic Scholar 搜不到）
+- 有代码实现但还没写论文的工作（GitHub 上的 repo）
+- 社区关注度高但学术引用还没跟上的工作（HuggingFace trending）
+- PapersWithCode 上刷了 SOTA 但还没被综述收录的工作
+
+这些恰恰是 gap map 最容易漏掉的——也是最容易产出 novel idea 的方向。
+
+### Steps (research-agent)
+
+1. **Very recent arxiv sweep** with `arxiv_search`:
+   - Search the topic with `sort_by='submitted_date'` to get the latest submissions
+   - Focus on papers from the **last 90 days** (3 months)
+   - Run 3-5 different query variations (e.g., for KV cache:
+     "KV cache compression", "key value quantization LLM", "attention memory efficient")
+   - **Target: find at least 5 papers not already in landscape.md**
+
+2. **GitHub trending repos** with `tavily_search`:
+   - Query: `"{topic keywords}" site:github.com stars` (find popular repos)
+   - Query: `"{topic keywords}" github implementation 2026` (find recent implementations)
+   - Query: `"{topic keywords}" github awesome list` (find curated collections)
+   - For each repo found with >50 stars: note the approach, whether it has a paper,
+     and what makes it popular (speed? simplicity? SOTA results?)
+   - **Look for repos WITHOUT papers** — these are ideas the community is exploring
+     but academia hasn't formalized yet
+
+3. **HuggingFace trending** with `tavily_search`:
+   - Query: `"{topic keywords}" site:huggingface.co` (models, spaces, papers)
+   - Query: `"{topic keywords}" huggingface trending model` (community attention)
+   - Note: HuggingFace papers page (huggingface.co/papers) shows daily trending papers
+   - **Look for models/spaces that implement novel techniques** — high download count
+     or likes = community validation of the approach
+
+4. **PapersWithCode SOTA check** with `tavily_search`:
+   - Query: `"{topic keywords}" site:paperswithcode.com`
+   - Check if any SOTA benchmarks were recently updated
+   - New SOTA entries = active competition = promising research direction
+
+5. **Synthesize trend report** with `think_tool`:
+   - Classify discoveries into:
+     - 🔥 **Hot papers** (last 90 days, high community attention)
+     - 🛠️ **Active repos** (GitHub, with code, no paper yet)
+     - 📈 **Rising trends** (new SOTA, HuggingFace trending)
+     - 💡 **Contrarian signals** (community excited but academia skeptical, or vice versa)
+
+6. **Update landscape.md**:
+   - Add a `## Trend Scout Findings` section at the bottom of landscape.md
+   - Mark each entry with source: [arxiv-new], [github], [huggingface], [paperswithcode]
+   - These entries get **priority for deep reading in Phase 2**
+
+### Key Rules
+
+- Trend scout findings that overlap with existing landscape entries → skip, not duplicate
+- GitHub repos without papers: note as "implementation-only, no formal publication"
+  — these are still valid for gap map (they fill a ❌ cell even without a paper)
+- **Phase 2 deep reading MUST include at least 2 papers from trend scout findings**
+  — this ensures the latest work influences idea generation
+- If trend scout finds ≥3 papers that landscape.md missed: re-run Phase 1 recency
+  check (50% from last 12 months rule)
+
+### Phase 1.5 Output
+
+Additions to landscape.md (trend scout section). No separate file needed.
+This feeds directly into Phase 2 paper selection.
+
+---
+
+## Phase 2: Deep Reading (iterative — read until diminishing returns)
 
 **Goal:** Read the actual papers, not just abstracts. Extract real data.
 Separate what goes into KNOWLEDGE BASE vs what goes into DEEP ANALYSIS.
+**We are NOT token-constrained.** Read as many papers as the landscape provides.
 
 ### Two distinct outputs:
 
@@ -147,10 +241,33 @@ Separate what goes into KNOWLEDGE BASE vs what goes into DEEP ANALYSIS.
 
 **判断标准：如果一个 finding 不能引出一个 "为什么？" 的问题，它就是知识库内容，不是 deep analysis。**
 
+### Reading Strategy: Structured by Knowledge Area
+
+**不是"挑几篇精读"，而是按知识区块系统性地读。**
+
+精读采用 **知识区块 × 最低篇数** 的结构：
+- **每个知识区块（子方向）：至少精读 3 篇**——1 篇经典 + 1 篇最新 + 1 篇不同角度
+- **Idea 方向（你想提 idea 的子方向）：至少精读 5 篇**——必须把这个方向的 landscape 读全，
+  否则 crystallizer 阶段才发现 prior art 就太晚了
+- **总量目标：15-20 篇精读**，视领域大小浮动
+
+例如 KV cache 领域：
+| 知识区块 | 精读篇数 | 说明 |
+|----------|----------|------|
+| Eviction policies | 3 篇 | StreamingLLM + ChunkKV + PrHS |
+| Quantization | 5 篇 ← idea 方向 | KIVI + KVQuant + MILLION + IsoQuant + Don't Waste Bits! |
+| Hybrid approaches | 5 篇 ← idea 方向 | ZSMerge + KVzip + Cocktail + KV-CAR + MixKVQ |
+| System-level | 3 篇 | vLLM + ForkKV + TokenDance |
+| Attention sink | 3 篇 | StreamingLLM + Softpick + Secondary Sinks |
+
 ### Steps (research-agent)
 
-1. **Select 5-8 most important papers** — prioritize by:
-   (a) highest citation impact, (b) most novel approach, (c) most recent
+1. **Identify knowledge areas** from landscape.md with `think_tool`:
+   - 将 landscape 中的论文按子方向分组
+   - 标记哪些子方向是 **idea 方向**（你打算在这里提新方法的）→ 精读 5 篇
+   - 其余子方向是 **背景知识** → 精读 3 篇
+   - 如果某个子方向论文数 < 要求的精读数，**说明 Phase 1 搜索不充分**，
+     先补搜到足够再开始精读
 
 2. **Parse each paper** with `parse_paper_pdf(mode='sections')`:
    - Focus on Experiments, Results, Ablation, Conclusion sections
@@ -161,24 +278,25 @@ Separate what goes into KNOWLEDGE BASE vs what goes into DEEP ANALYSIS.
    - Set `analysis_focus` to what you're investigating
    - Extract EXACT numbers from charts, not vague trends
 
-4. **Extract meaningful figures** with `extract_paper_figures`:
-   - For each of the 5-8 key papers, extract figures to `/artifacts/{topic}-survey/figures/`
+4. **Extract figures SELECTIVELY** with `extract_paper_figures`:
+   - **不要每篇都提图。** 只在以下情况提取 figure 到 `/artifacts/{topic}-survey/figures/`：
+     - 图中包含 **反直觉的数据点**（deep-analysis 级别的发现）
+     - 图中包含 **跨方法对比** 且数据支撑你的 idea 方向
+     - 图是 **架构图** 且你要基于它提方法
+     - 图中有 **消融实验结果** 且某个维度表现异常
+   - 如果一篇论文的图都是常规内容（训练曲线、loss 下降等），**跳过提图**
    - ⭐ **MANDATORY**: Set `analysis_focus` to the research topic — DO NOT leave empty.
      Without `analysis_focus`, the vision model will NOT analyze figures, producing empty index.md.
      Example: `analysis_focus="LoRA initialization methods and rank allocation strategies"`
-   - The tool uses a vision model to filter: only saves meaningful charts, plots,
-     architecture diagrams, and ablation tables — skips logos, author photos, decorative elements
-   - Each paper gets a subfolder: `figures/{paper_name}/fig_N_pP.png` + `index.md`
-   - The `index.md` will contain per-figure analysis including:
-     key data, trends, surprises, and **research gaps / inspirational insights**
-   - These figures are REFERENCED in summary.md and report.md — not just described in text
    - **Quality check:** After extraction, verify that `index.md` files contain
      actual analysis content (not just metadata). If a paper's main results table
      or architecture figure is missing, re-run with a more specific `analysis_focus`.
 
 5. **Follow citation chains** with `semantic_scholar_citations`:
-   - For each top paper, get forward citations (who built on this?)
+   - For each of the top 8-10 papers, get forward citations (who built on this?)
    - Look for very recent papers citing the classics — these are the frontier
+   - Follow at least 2 hops: Paper A → cited by B → cited by C
+   - Any new paper discovered here that's from the last 6 months → add to landscape
 
 6. **Extract and CLASSIFY findings** with `think_tool`:
 
@@ -202,6 +320,17 @@ Separate what goes into KNOWLEDGE BASE vs what goes into DEEP ANALYSIS.
    - Knowledge base additions → update `/artifacts/{topic}-survey/landscape.md`
    - Deep analysis → `/artifacts/{topic}-survey/deep-analysis.md`
    - Extracted figures → `/artifacts/{topic}-survey/figures/` (already saved by step 4)
+
+8. **Iterate by sub-topic completeness** (repeat steps 1-7 for gaps):
+   - 迭代条件不是"发现新论文"，而是 **子方向覆盖度不够**
+   - 检查每个 idea 方向：这个方向的所有主要方法都读了吗？
+     例如 KV cache quantization 有 layer-wise / head-wise / channel-wise / token-wise
+     四种粒度，如果你只读了 layer-wise 的论文，必须把 head-wise 等也搜全读完
+   - **具体操作：** 对每个 idea 方向，列出该方向的所有子分支 → 检查每个子分支是否
+     至少有 1 篇代表论文 → 缺的子分支用 arxiv_search + semantic_scholar 补搜 → 精读
+   - **Stop when**: 所有 idea 方向的子分支都至少有 1 篇代表论文被精读，
+     且背景知识区块都达到 3 篇最低线
+   - Each iteration updates landscape.md and deep-analysis.md incrementally
 
 ---
 
@@ -343,6 +472,12 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
      system/pipeline). If all sketches are variants of the same paradigm
      (e.g., 4 different quantization routing strategies), force at least 2
      sketches from orthogonal paradigms before proceeding.
+   - **Recency boost requirement:** At least 30% of method sketches MUST build
+     on papers from the **last 6 months** (not just cite them — the method should
+     extend, combine, or challenge a recent paper's core contribution). Ideas
+     that build on 1-2 year old papers are more likely to have prior art.
+     Prefer building on Trend Scout findings (Phase 1.5) — these are the
+     freshest signals with the least competition.
    - Falsification criteria (what would disprove the hypothesis)
 
 4. **Filter questions** — keep only questions where:
@@ -390,10 +525,13 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
 
 ---
 
-## Phase 3: Critic Loop (2-5 iterations) ⭐ THE CORE
+## Phase 3: Critic Loop (2-5 iterations, MUST NOT rubber-stamp at max) ⭐ THE CORE
 
 **THIS IS THE MOST IMPORTANT PHASE.** The critic-agent evaluates what
 research-agent produced and sends it back with specific demands.
+
+**⚠️ 到达迭代上限 ≠ 自动 PASS。** 如果第 5 轮迭代结束时 idea 仍然质量不够，
+必须输出 WARNING 而不是假装 PASS。达到上限只是说明"时间到了"，不是说明"质量够了"。
 
 **IMPORTANT:** In Phase 3, method-crystallizer-agent runs at the START of every
 critic loop iteration (not as a separate phase). The critic evaluates:
@@ -450,22 +588,36 @@ for iteration in 1..5:
     Key: method-crystallizer runs EVERY iteration, not as a separate phase
     
     **Early Kill Protocol (avoid wasting iterations on thin-novelty ideas):**
-    - After iteration 2, critic MUST tag each idea as NOVEL, INCREMENTAL, or THIN.
+    - After iteration 1, critic MUST tag each idea as NOVEL, INCREMENTAL, or THIN.
       Tag based on: Does the idea have a mechanism insight, or is it "combine A+B
       with learned weights"? INCREMENTAL = valid but thin novelty.
-    - After iteration 3: any idea still tagged INCREMENTAL → auto-kill. Log to
-      killed-ideas with reason "novelty did not improve after 3 iterations."
+    - After iteration 2: any idea still tagged INCREMENTAL → auto-kill. Log to
+      killed-ideas with reason "novelty did not improve after 2 iterations."
       Rationale: HIM-style ideas consume 5+ iterations of revision only to be
       rejected at expert panel. Kill early, invest tokens in new ideas instead.
     - Exception: If the INCREMENTAL idea has a validated pilot (Full Mode), keep it.
     
+    **Method Count Cap (prevent method flooding):**
+    - After critic iteration 1, if >8 ideas have PASS status, apply TRIAGE:
+      1. Rank all PASS ideas by critic score
+      2. Keep top 8 (or fewer if there are NOVEL-tagged ideas below the cut)
+      3. Auto-kill the rest with reason "below triage cut after method count cap"
+      4. Exception: any NOVEL-tagged idea below the cut survives if score ≥ 5.5
+    - Rationale: 14+ methods flooding the expert panel dilutes review quality.
+      Better to deeply review 8 strong methods than shallowly review 15.
+    
+    **Combination Synergy Enforcement (see C2 in checklist):**
+    - Critic MUST apply the Combination Synergy Gate to every "A + B" method.
+    - Methods without proven synergy use threshold 6.5 (not 6.0).
+    - Methods with no synergy argument at all: capped at 5.5 (auto-REVISE).
+    
     **Panel Funnel Rule (send more ideas to expert panel):**
     - The checklist gate (score ≥ 6) determines when the critic loop STOPS.
     - But which ideas go to expert panel is separate: send ALL ideas that are
-      METHOD type AND survived crystallizer AND have critic score ≥ 5.0 (not 6.0).
+      METHOD type AND survived crystallizer AND critic score ≥ 5.0 (not 6.0),
+      subject to the Method Count Cap above (max 8 to panel).
     - Minimum: send at least the top 3 surviving ideas to expert panel, even if
-      only 1-2 meet the full checklist gate. More ideas in panel = more chances
-      for a PASS. The panel itself is the quality filter, not the critic score.
+      only 1-2 meet the full checklist gate.
     
     5. **MANDATORY: Save iteration snapshot** after EACH iteration completes:
        - Save to `/artifacts/{topic}-survey/iterations/iteration-{N}.md`
@@ -486,9 +638,42 @@ The critic loop stops (PASS) when ALL of the following are true:
 - [ ] Critic overall score ≥ 6 (lowered from 7 because checklist is the real gate)
 - [ ] No CRITICAL rejections remain unaddressed
 
-If iteration 5 is reached without passing the gate, the survey outputs with a
-**WARNING: checklist gate not fully satisfied** flag in summary.md. The user
-decides whether to continue manually or accept the partial results.
+**⚠️ 达到迭代上限（5 轮）时的处理——这一点必须严格：**
+
+到第 5 轮还没 PASS，意味着 idea 质量确实不够。此时 **禁止降低标准强行 PASS**。
+正确做法：
+1. 输出 **WARNING: checklist gate not fully satisfied** flag in summary.md
+2. 把所有 idea 按当前状态输出（标注哪些是 REVISE 状态、哪些 PASS）
+3. 在 summary.md 顶部明确写出："本轮未达到 PASS 标准，以下 idea 需要进一步改进"
+4. 让用户决定是否手动继续
+
+**绝对禁止的反模式：**
+- ❌ 第 5 轮自动把 score 5.5 的 idea 标为 PASS（凑数）
+- ❌ 把"经过 5 轮迭代"当作质量证明（迭代次数 ≠ 质量）
+- ❌ 把 REVISE 状态的 idea 重新标记为 PASS 只因为到了上限
+
+### Conference Review Calibration ⭐ NEW
+
+**Critic 的审稿标准应该对齐真实学术会议。** 在评审每个 idea 时，critic-agent 应该：
+
+1. **搜索相关会议的 review comments** with `tavily_search`:
+   - 查询: `"{method keywords}" site:openreview.net` (ICLR, NeurIPS reviews)
+   - 查询: `"{method keywords}" reviewer comments rejection reason`
+   - 目的：学习真实 reviewer 会从哪些角度攻击这类 idea
+   - 例如：如果 idea 是 "per-head quantization routing"，搜索 OpenReview 上类似
+     方法被 reviewer 批评的点（"marginal improvement"、"limited novelty over X"、
+     "missing comparison with Y"）
+
+2. **用搜到的 reviewer 攻击模式来检验自己的 idea：**
+   - 如果 reviewer 经常说 "this is incremental over X" → 检查我们的 idea 是否也是
+   - 如果 reviewer 经常说 "missing ablation on Y" → 确保我们的实验设计包含了 Y
+   - 如果 reviewer 经常说 "the baseline comparison is unfair" → 确保 baselines 公平
+
+3. **在 critic review 中引用具体的 conference feedback：**
+   - 好的 critic review: "OpenReview 上对 MixKVQ 的 review 指出 'query-aware routing
+     adds inference latency that negates compression benefits.' 我们的 OAQR 是 offline
+     routing 所以不受此影响——但需要在 pilot 中验证 offline routing table 的 cache miss。"
+   - 差的 critic review: "This idea is novel." (没有引用任何 external evidence)
 
 ### What the Critic Evaluates
 
@@ -506,6 +691,36 @@ decides whether to continue manually or accept the partial results.
 - Critic MUST search arXiv/S2 for each proposed idea
 - If a paper already does it → REJECT that idea with the conflicting paper ID
 - Ideas must explain WHY the combination would work, not just WHAT to combine
+
+#### C2. Combination Synergy Gate ⭐ NEW
+
+Many method sketches are "combine Paper A's technique with Paper B's technique."
+These are valid research contributions but must demonstrate **synergy** — the
+combination must be more than the sum of parts. Without this gate, 90%+ of
+sketches pass because any 2 published methods can be combined.
+
+**For every "A + B" combination method, critic MUST verify ONE of these:**
+
+1. **Multiplicative benefit**: A and B compress orthogonal axes (e.g., A evicts
+   tokens, B quantizes remaining → compression multiplies). Critic must verify
+   the axes are truly orthogonal with arithmetic.
+
+2. **Mutual weakness fix**: A has weakness W₁ that B specifically addresses, OR
+   B has weakness W₂ that A specifically addresses. Critic must name the specific
+   weakness and how the other method fixes it.
+
+3. **Emergent capability**: The combination enables something NEITHER method can
+   do alone (not just "both benefits together"). Example: per-head quantization
+   precision enables safety-aware compression that uniform quantization cannot.
+
+**If none of the 3 synergy criteria is met → score capped at 5.5 (auto-REVISE).**
+Rationale: "A is good, B is good, so A+B should be better" is not a research
+contribution. The critic must demand WHY A+B > A + B individually.
+
+**Scoring adjustment for combination methods:**
+- Combination with proven synergy (1 of 3 above): normal scoring (threshold 6.0)
+- Combination with claimed but unverified synergy: threshold raised to **6.5**
+- Combination with no synergy argument: capped at 5.5 (auto-REVISE)
 
 #### D. Cross-Paper Insights
 - What patterns emerge ONLY when you compare papers A, B, C together?
@@ -527,29 +742,75 @@ zero METHOD-type ideas), the orchestrator must:
 
 PIVOT is NOT failure — it's a strategic redirection. The landscape knowledge is preserved.
 
-### Iteration Examples
+### Iteration Examples — 正例 vs 反例
 
-**Iteration 1 (typical):**
-- Critic: "REVISE. Score 4/10. Your 'findings' are just abstracts rewritten.
-  Dig deeper: (1) Read PyramidInfer Table 3 — what happens at layer 27 specifically?
-  (2) Compare H2O's sparsity numbers with StreamingLLM's — do they agree?
-  (3) Your Idea #2 is literally FastGen (2312.00746). Replace it."
+**理解这些例子很重要——它们定义了 critic 的严格程度。**
 
-**Iteration 2:**
-- Research-agent reads PyramidInfer more carefully, finds the layer-27 cliff
-- Compares H2O and StreamingLLM sparsity → discovers they measure differently
-- Proposes a new idea based on the discrepancy
-- Critic: "REVISE. Score 6/10. Better. But Idea #3 needs a specific dataset and
-  expected metric. Also: you found the layer-27 cliff but didn't check if KIVI
-  shows the same pattern. Dig deeper on cross-method layer analysis."
+#### 正例：应该 PASS 的 idea
 
-**Iteration 3:**
-- Research-agent reads KIVI's per-layer analysis, discovers layer-wise quantization
-  sensitivity follows the SAME pattern as eviction redundancy
-- This cross-paper insight is genuinely new
-- Proposes: "Layer-adaptive hybrid: evict in deep layers, quantize in shallow layers"
-- Critic: "PASS. Score 8/10. The layer-adaptive hybrid insight is novel — no paper
-  combines eviction and quantization using layer-wise sensitivity as the selector."
+**Iteration 3 → PASS (Score 8/10):**
+```
+Idea: Layer-adaptive hybrid (evict in deep layers, quantize in shallow layers)
+
+Critic 的判断过程：
+1. ✅ 观察来自跨论文对比: PyramidInfer layer-27 cliff + KIVI per-layer sensitivity
+   → 两个独立论文的数据指向同一个 pattern
+2. ✅ 方法直接从观察推出: layer-27 之后注意力几乎全在 sink token →
+   那些层 evict 非 sink 就够了，不需要量化保留精度
+3. ✅ Prior art 搜索: 搜了 "layer-wise hybrid compression" / "adaptive eviction quantization"
+   → 没找到。EVICPRESS 和 ZipCache 都是在同一层内 hybrid，不是跨层分工
+4. ✅ OpenReview 校验: 搜到 KIVI 的 review 说 "per-layer sensitivity varies 10x but
+   the method uses uniform bit-width" → 这正是我们要解决的 gap
+5. ✅ 实验设计: LLaMA-2-7B/13B, GSM8K + MATH + LongBench, 对比 uniform 2-bit
+
+→ PASS. 跨论文 insight + 方法直接推出 + 无 prior art + 实验清晰。
+```
+
+#### 反例 1：应该 REVISE 但被误判为 PASS
+
+**Iteration 5 → 错误的 PASS (Score 5.5/10):**
+```
+Idea: Adaptive precision allocation based on token importance
+
+Critic 不应该 PASS 的原因：
+1. ❌ "token importance" 没有具体定义（attention score? gradient? activation norm?）
+2. ❌ Prior art 搜索不充分: 没搜到 QAQ (arXiv:2403.04643) 已经做了 quality-adaptive quantization
+3. ❌ 没有搜 OpenReview: 如果搜了，会发现 QAQ 的 review 说
+   "adaptive precision is well-studied in weight quantization, the extension to KV is straightforward"
+4. ❌ 实验设计缺 baseline: 没有和 QAQ 比
+5. ❌ 到了第 5 轮只是因为"时间到了"，不是因为质量够了
+
+→ 应该是 WARNING + REVISE，不是 PASS。5 轮迭代不是质量背书。
+```
+
+#### 反例 2：应该继续 REVISE 而不是 PIVOT
+
+**Iteration 3 → 错误的 PIVOT:**
+```
+Idea: Semantic chunk + per-channel quantization (SCQ)
+
+Critic 不应该 PIVOT 的原因：
+1. 核心 insight 是对的: ChunkKV 的语义分块 + KIVI 的 per-channel 确实没人组合过
+2. 问题只是 chunk boundary detection 没写清楚 → 这是 REVISE 不是 PIVOT
+3. PIVOT 是给"整个方向走不通"的情况的，不是给"细节不够"的情况的
+
+→ 应该 REVISE，要求具体写出 chunk boundary detection 算法。
+```
+
+#### 反例 3：应该 REJECT 但被当成 REVISE 一直迭代
+
+**Iteration 1-5 → 浪费 5 轮在一个注定失败的 idea 上:**
+```
+Idea: Apply attention sink to diffusion models (ChunkDiffuse)
+
+Critic 应该在 iteration 1 就 REJECT：
+1. ❌ "Apply X to Y" 模式：没有解释把 LongLive 的 frame sink 用到 diffusion 时会 BREAK 什么
+2. ❌ LongLive (frame sink) 已经存在，这是 REPLICATION 不是 METHOD
+3. ❌ 5 轮迭代只是在不断修饰同一个 REPLICATION idea 的包装
+
+→ 应该在 iteration 1 就 REJECT，然后 pivot 到不同方向。
+   不要让 REPLICATION idea 消耗 5 轮迭代——这是最大的 token 浪费。
+```
 
 ### Orchestrator Instructions for the Critic Loop
 
@@ -628,19 +889,44 @@ while iteration < 5:
 # After loop ends, save killed ideas for cross-survey memory
 save_to(f"/artifacts/{topic}-survey/killed-ideas.md", killed_ideas_log)
 
-# ─── Phase 3.5 → Phase 4 → Phase 5 follow after this loop ───
-# See sections below for expert panel, synthesis, and translation.
-# IMPORTANT: Phase 5 (translation) is MANDATORY — do NOT skip it.
-# The orchestrator MUST call translator-agent after summary.md is written.
-# If translator-agent is unavailable, write a minimal Chinese summary manually.
+# ─── Phase 3.5 → Phase 4 → Phase 4.5 → Phase 5 follow after this loop ───
+# See sections below for expert panel, synthesis, plain-language explainer, and translation.
+# IMPORTANT: Phase 4.5 (explainer) and Phase 5 (translation) are MANDATORY — do NOT skip.
+# The orchestrator MUST call explainer-agent then translator-agent after summary.md is written.
+# If either agent is unavailable, write minimal equivalents manually.
 ```
 
-### Phase 5 Orchestrator Pseudocode (MANDATORY — runs after Phase 4)
+### Phase 4.5 Orchestrator Pseudocode (MANDATORY — runs after Phase 4)
 
 ```
-# Phase 5: Translation — MUST run after summary.md and killed-ideas.md exist
+# Phase 4.5: Plain-language explainer — MUST run after summary.md exists
+plain_inputs = {
+    "summary":          read(f"/artifacts/{topic}-survey/summary.md"),
+    "crystallized":     read(f"/artifacts/{topic}-survey/crystallized-methods.md"),
+    "killed":           read_if_exists(f"/artifacts/{topic}-survey/killed-ideas.md"),
+}
+
+plain = delegate_to(explainer-agent, {
+    "task": "Produce a non-specialist version of summary.md with Mermaid + ASCII diagrams + analogies per idea.",
+    "inputs": plain_inputs,
+    "output_path": f"/artifacts/{topic}-survey/summary-plain.md",
+})
+save_to(f"/artifacts/{topic}-survey/summary-plain.md", plain)
+
+# Sanity checks on the plain-language output
+plain_text = read(f"/artifacts/{topic}-survey/summary-plain.md")
+assert "```mermaid" in plain_text, "Phase 4.5 FAILED: no Mermaid diagrams produced"
+assert count_occurrences(plain_text, "## Idea") >= count_method_ideas(summary), \
+    "Phase 4.5 FAILED: not every METHOD idea has a plain-language section"
+```
+
+### Phase 5 Orchestrator Pseudocode (MANDATORY — runs after Phase 4.5)
+
+```
+# Phase 5: Translation — MUST run after summary.md, summary-plain.md and killed-ideas.md exist
 files_to_translate = [
     f"/artifacts/{topic}-survey/summary.md",
+    f"/artifacts/{topic}-survey/summary-plain.md",
     f"/artifacts/{topic}-survey/killed-ideas.md",
 ]
 
@@ -913,21 +1199,73 @@ An idea that only its author can understand is not publishable.
 
 ---
 
-## Phase 5: Translation (after Phase 4 complete)
+## Phase 4.5: Plain-Language Explainer (after Phase 4 complete)
+
+**Goal:** 把 summary.md 的密集技术语言翻译成非专家能读懂的版本。**这不是中文翻译**（那是 Phase 5），是概念翻译——给"懂 ML 基础但不懂本领域细节"的人看。
+
+**重要：Phase 4.5 在 Phase 4 全部完成后、Phase 5 之前运行。不参与 idea 生成/评审流程。**
+
+### Why This Phase Exists
+
+summary.md 是投稿级别的密集技术文档，per-head quantization / attention sinks / heavy-hitter eviction 这些术语对非专家是劝退的。审稿人能读懂，但框架的用户/合作者/跨领域读者读不懂——他们需要先理解这个 idea 在干什么、为什么重要，才能判断要不要投入。
+
+### Steps (orchestrator)
+
+1. 将以下文件发送给 **explainer-agent**：
+   - `summary.md`（必须）
+   - `crystallized-methods.md`（必须，含每个 idea 的完整规格）
+   - `killed-ideas.md`（可选，用于"从失败中学什么"部分）
+
+2. 输出 `summary-plain.md` 到 `/artifacts/{topic}-survey/summary-plain.md`
+
+3. 产出结构要求（explainer-agent 内置，orchestrator 不需要指定）：
+   - **TL;DR 开头** — 2 段讲清楚领域问题 + 一个日常类比
+   - **一句话导览** — 每个 idea 一行
+   - **每个 idea 独立 section**：一句话核心、为什么值得做、Mermaid 图、ASCII fallback、关键数字、投稿前景
+   - **失败回顾** — 3-5 个典型 killed idea 用人话解释
+
+4. 验证产出：
+   - summary-plain.md 存在
+   - 至少一个 ` ```mermaid ` 代码块
+   - 每个 summary.md 中的 METHOD idea 都有对应的 `## Idea N` section
+
+### Key Rules
+
+- explainer-agent **不做中文翻译**——产出中英混合（英文保留技术术语，中文说人话）。Phase 5 会继续翻译 summary-plain.md 到 zh/
+- explainer-agent **不加新内容**——不提新 idea、不评 grade、不补充 insight
+- explainer-agent **必须有图**——Mermaid 首选，ASCII 备份。禁止占位图或 TBD
+- explainer-agent **必须有类比**——每个 idea 至少一个贯穿全文的日常类比
+
+### Output Validation
+
+```
+plain = f"/artifacts/{topic}-survey/summary-plain.md"
+assert file_exists(plain)
+assert "```mermaid" in read(plain), "Phase 4.5 FAILED: no Mermaid diagram"
+method_idea_count = count_method_ideas(summary.md)
+assert count_occurrences(read(plain), "## Idea") >= method_idea_count, \
+    "Phase 4.5 FAILED: missing plain-language section for some METHOD idea"
+```
+
+---
+
+## Phase 5: Translation (after Phase 4.5 complete)
 
 **Goal:** 将所有产出翻译为中文，方便阅读。
 
-**重要：Phase 5 在 Phase 4 全部完成后才运行。不参与 idea 生成/评审流程。**
+**重要：Phase 5 在 Phase 4.5 全部完成后才运行。不参与 idea 生成/评审流程。**
 
 ### Steps
 
 1. 将以下文件发送给 **translator-agent** 翻译：
    - `summary.md`（必须）
+   - `summary-plain.md`（必须）
    - `killed-ideas.md`（必须）
    - `report.md`（如果存在）
 
 2. 翻译结果保存到 `/artifacts/{topic}-survey/zh/` 目录：
    - `/artifacts/{topic}-survey/zh/summary.md`
+   - `/artifacts/{topic}-survey/zh/summary-plain.md`
    - `/artifacts/{topic}-survey/zh/killed-ideas.md`
    - `/artifacts/{topic}-survey/zh/report.md`
 
@@ -935,6 +1273,54 @@ An idea that only its author can understand is not publishable.
    - 专业术语保留英文，首次出现括号标注中文
    - 代码块、公式、arXiv ID、表格数值不翻译
    - 不修改内容，只翻译
+
+---
+
+## Phase 6: Archive to Project Root (after Phase 5 complete)
+
+**Goal:** 将本次 run 的完整产出复制到项目根目录 `artifacts/`，方便跨 run 浏览。
+
+### Why This Phase Exists
+
+`EvoSci -m run` 在 `runs/<session>/artifacts/` 下写产出，与项目根目录的 `artifacts/`
+是隔离的。跑完后如果不归档，用户必须到 `runs/<session>/artifacts/<topic>/` 深层路径
+才能找到结果，不方便日后查阅和跨 run 对比。
+
+### Steps (orchestrator 直接执行)
+
+1. **复制整个 survey 目录到项目根目录：**
+   ```bash
+   cp -r /artifacts/{topic}-survey/ /project-root/artifacts/{topic}-survey-{date}/
+   ```
+   其中 `/project-root/` 是 git repo 的根目录（即 `EvoScientist/` 所在位置）。
+   如果根目录已存在同名目录（如之前跑的 figures/），**合并而非覆盖**：
+   ```bash
+   cp -rn /artifacts/{topic}-survey/* /project-root/artifacts/{topic}-survey-{date}/
+   ```
+
+2. **验证归档完整性：**
+   - 检查以下文件存在于归档目录中：
+     - `summary.md`（必须）
+     - `summary-plain.md`（必须，Phase 4.5 产出）
+     - `report.md`（必须）
+     - `killed-ideas.md`（必须）
+     - `zh/summary.zh.md` 或 `zh/summary.md`（必须）
+     - `zh/summary-plain.md`（必须）
+   - 如果缺失，从 run 目录补复制
+
+3. **输出归档路径：**
+   在最终 summary 中告知用户：
+   ```
+   归档位置: artifacts/{topic}-survey-{date}/
+   原始 run: runs/<session>/artifacts/{topic}-survey-{date}/
+   ```
+
+### Key Rules
+
+- Phase 6 在 Phase 5（翻译）完成后执行，是 pipeline 的最后一步
+- 如果 `cp` 失败（权限、路径不存在等），输出 WARNING 但不中断——结果仍在 run 目录中
+- 不删除 run 目录中的原始文件（保留完整的 run 记录）
+- 如果不在 `-m run` 模式（即直接在根目录跑），这一步是 no-op（产出已经在根目录）
 
 ---
 
@@ -958,6 +1344,9 @@ An idea that only its author can understand is not publishable.
   delegate to **translator-agent** to translate summary.md and killed-ideas.md into Chinese.
   Save to `/artifacts/{topic}-survey/zh/summary.md` and `/artifacts/{topic}-survey/zh/killed-ideas.md`.
   DO NOT SKIP THIS STEP — the user reads Chinese, not English.
+- **Phase 6 (MANDATORY if `-m run`):** After Phase 5 completes, copy the entire survey
+  output directory to `/project-root/artifacts/{topic}-survey-{date}/`. This ensures
+  results are browsable from the project root, not buried in `runs/<session>/`.
 - **Save after every iteration** — `/artifacts/{topic}-survey/iterations/iteration-N.md` + `/artifacts/{topic}-survey/critic-reviews/critic-N.md`
 - **The critic's "dig_deeper" list is sacred** — research-agent MUST address every item.
 - **If critic keeps rejecting the same idea**, DROP that idea entirely and find a new one.
