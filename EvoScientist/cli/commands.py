@@ -682,6 +682,7 @@ def supervise(
             "running": "green",
             "completed": "cyan",
             "failed": "red",
+            "crashed": "red",
             "unknown": "dim",
         }
 
@@ -726,8 +727,8 @@ def supervise(
                     console.clear()
                     console.print(f"[dim]Updated at {datetime.now().strftime('%H:%M:%S')}[/dim]")
                     _print_status(status)
-                    # Stop watching automatically when run completes or fails
-                    if status.get("run_status") in ("completed", "failed"):
+                    # Stop watching automatically when run ends (any terminal state)
+                    if status.get("run_status") in ("completed", "failed", "crashed"):
                         console.print(
                             f"\n[dim]Run {status.get('run_status')} — stopped watching.[/dim]"
                         )
@@ -796,7 +797,7 @@ def runs_list(
         console.print("[yellow]No runs found.[/yellow]")
         return
 
-    _STATUS_STYLE = {"running": "green", "completed": "cyan", "failed": "red", "unknown": "dim"}
+    _STATUS_STYLE = {"running": "green", "completed": "cyan", "failed": "red", "crashed": "red", "unknown": "dim"}
 
     table = Table(title=f"Runs — {runs_dir}", show_header=True)
     table.add_column("Run", style="cyan")

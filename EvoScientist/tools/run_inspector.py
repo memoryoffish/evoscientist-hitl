@@ -70,15 +70,40 @@ def _infer_phase(artifact_files: list[str]) -> str:
     return "Phase 0 (starting)"
 
 
+def _pid_alive(pid: int | None) -> bool:
+    """Return True if *pid* is a live process on this machine."""
+    if pid is None:
+        return False
+    try:
+        os.kill(pid, 0)  # signal 0 = probe only; raises OSError if dead
+        return True
+    except (OSError, PermissionError):
+        return False
+
+
 def _read_run_status_json(run_dir: Path) -> dict:
-    """Read .run-status.json if present; returns {} otherwise."""
+    """Read .run-status.json if present; returns {} otherwise.
+
+    If status is "running" but the recorded PID is no longer alive, the status
+    is rewritten as "crashed" and the updated dict is returned.
+    """
     status_path = run_dir / ".run-status.json"
-    if status_path.exists():
+    if not status_path.exists():
+        return {}
+    try:
+        data = json.loads(status_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+    if data.get("status") == "running" and not _pid_alive(data.get("pid")):
+        data["status"] = "crashed"
+        data["ended_at"] = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
         try:
-            return json.loads(status_path.read_text(encoding="utf-8"))
+            status_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         except Exception:
             pass
-    return {}
+
+    return data
 
 
 # ---------------------------------------------------------------------------
