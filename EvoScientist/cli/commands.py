@@ -1447,6 +1447,50 @@ def _parse_critic_review(text: str) -> dict:
 
     scores = [float(m) for m in re.findall(r"\*\*Score:\s*(\d+(?:\.\d+)?)/10\*\*", text)]
     scores += [float(m) for m in re.findall(r"\*\*Score:\*\*\s+(\d+(?:\.\d+)?)/10", text)]
+    # Format 3: "**Verdict Score:** 5.5/10"
+    scores += [float(m) for m in re.findall(r"\*\*Verdict Score:\*\*\s+(\d+(?:\.\d+)?)/10", text)]
+    # Format 4: JSON block with "overall": N.N
+    if not scores:
+        scores = [float(v) for v in re.findall(r'"overall":\s*(\d+(?:\.\d+)?)', text)]
+    # Format 5: summary table "| Method | Score | ..." — only Overall/summary score column
+    # Identify summary tables by looking for a header row with "Score" in col 1 or 2
+    # then parse only those rows, avoiding per-dimension sub-tables.
+    if not scores:
+        _DIM_SKIP = {"novelty", "depth", "clarity", "action", "cross", "method_novelty",
+                     "criterion", "actionability", "cross_insight", "figure", "paper",
+                     "pilot", "dimension", "metric", "score", "evidence", "---", ""}
+        _in_score_table = False
+        _score_col: int | None = None
+        for line in text.splitlines():
+            line = line.strip()
+            if not line.startswith("|") or not line.endswith("|"):
+                _in_score_table = False
+                _score_col = None
+                continue
+            cols = [p.strip().strip("*").strip() for p in line.split("|")][1:-1]
+            if not cols:
+                continue
+            # Detect header row: "| Method | Score | ..." or "| Method | Novelty | Overall |..."
+            c0 = cols[0].lower()
+            if c0 in {"method", "run", "idea"}:
+                # Find which column holds "Score" or "Overall"
+                for ci, h in enumerate(cols[1:], 1):
+                    if h.lower() in {"score", "overall", "avg score", "avg"}:
+                        _in_score_table = True
+                        _score_col = ci
+                        break
+                continue
+            # Separator row
+            if c0.startswith("-") or c0.startswith("="):
+                continue
+            # Data row — only parse if we're in a score table and col is known
+            if _in_score_table and _score_col is not None and c0 not in _DIM_SKIP:
+                if _score_col < len(cols):
+                    cell = cols[_score_col]
+                    if re.fullmatch(r"\d+(?:\.\d+)?", cell):
+                        val = float(cell)
+                        if 0.0 < val <= 10.0:
+                            scores.append(val)
     avg_score = round(sum(scores) / len(scores), 1) if scores else 0.0
 
     # Executive summary table counts
@@ -1550,12 +1594,16 @@ def runs_critic(
 
     console.print(table)
 
-    # Score trend summary
+    # Score trend summary + sparkline
     scores_by_round = [s["avg_score"] for _, s in rounds if s["avg_score"] > 0]
     if len(scores_by_round) >= 2:
         delta = round(scores_by_round[-1] - scores_by_round[0], 1)
         trend = f"[green]+{delta}[/green]" if delta > 0 else f"[red]{delta}[/red]" if delta < 0 else "[dim]±0[/dim]"
         console.print(f"Score trend: {scores_by_round[0]} → {scores_by_round[-1]} ({trend} over {len(rounds)} rounds)")
+        # ASCII sparkline (scale 0-10 across 8 block levels)
+        _bars = "▁▂▃▄▅▆▇█"
+        _spark = "".join(_bars[min(7, int(v / 10 * 8))] for v in scores_by_round)
+        console.print(f"Sparkline:   {_spark}  (scale 0–10)")
 
 
 # ---------------------------------------------------------------------------
