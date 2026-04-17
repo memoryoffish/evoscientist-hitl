@@ -1656,17 +1656,20 @@ def _find_expert_panel_file(run_dir: Path) -> Path | None:
 
 @runs_app.command("timeline")
 def runs_timeline(
-    run: str | None = typer.Argument(None, help="Run name (default: most recent run)"),
+    run: str | None = typer.Argument(None, help="Run name (default: most recent run; omit with --all for cross-run averages)"),
     workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    all_runs: bool = typer.Option(False, "--all", "-a", help="Cross-run phase duration averages"),
 ):
     """Show phase timeline and durations for a run.
 
     Reads phase_log from .run-status.json (runs after V28), or infers phase
     start times from artifact file modification timestamps for older runs.
+    With --all, shows average phase durations across all runs.
 
     Examples:
       evoscientist runs timeline my-run
       evoscientist runs timeline
+      evoscientist runs timeline --all
     """
     import json as _json
     from datetime import datetime as _dt
@@ -1685,6 +1688,92 @@ def runs_timeline(
         console.print("[yellow]No runs directory found.[/yellow]")
         return
 
+    # ---- ALL RUNS AVERAGE ----
+    if all_runs:
+        _PHASE_KEYS = [
+            ("landscape.md",                 "Phase 1  Landscape"),
+            ("deep-analysis.md",             "Phase 2  Deep Analysis"),
+            ("gap-map.md",                   "Phase 2.25 Gap Map"),
+            ("questions.md",                 "Phase 2.5 Sketches"),
+            ("crystallized-methods.md",      "Phase 3  Crystallized"),
+            ("critic-reviews/critic-*.md",   "Phase 3  Critic"),
+            ("expert-panel-review.md",       "Phase 3.5 Expert Panel"),
+            ("summary.md",                   "Phase 4  Summary"),
+            ("summary-plain.md",             "Phase 4.5 Plain"),
+            ("zh/summary.zh.md",             "Phase 5  Translation"),
+        ]
+
+        from collections import defaultdict
+        phase_secs: dict[str, list[int]] = defaultdict(list)
+        total_secs_list: list[int] = []
+
+        all_run_dirs = sorted(
+            [d for d in runs_dir.iterdir() if d.is_dir()],
+            key=lambda d: d.stat().st_mtime, reverse=True,
+        )
+        processed = 0
+        for rd in all_run_dirs:
+            arts = rd / "artifacts"
+            topic_dirs = [d for d in arts.iterdir() if d.is_dir()] if arts.exists() else []
+            if not topic_dirs:
+                continue
+            td = max(topic_dirs, key=lambda d: d.stat().st_mtime)
+
+            timestamps: list[tuple[str, _dt]] = []
+            for glob_or_name, label in _PHASE_KEYS:
+                if "*" in glob_or_name:
+                    matches = sorted(td.glob(glob_or_name), key=lambda p: p.stat().st_mtime)
+                    ts = _dt.fromtimestamp(matches[0].stat().st_mtime) if matches else None
+                else:
+                    p = td / Path(glob_or_name)
+                    ts = _dt.fromtimestamp(p.stat().st_mtime) if p.exists() else None
+                if ts:
+                    timestamps.append((label, ts))
+
+            if len(timestamps) < 3:
+                continue
+            timestamps.sort(key=lambda x: x[1])
+            processed += 1
+
+            for i, (label, ts) in enumerate(timestamps):
+                next_ts = timestamps[i + 1][1] if i + 1 < len(timestamps) else None
+                if next_ts:
+                    phase_secs[label].append(int((next_ts - ts).total_seconds()))
+
+            run_secs = int((timestamps[-1][1] - timestamps[0][1]).total_seconds())
+            total_secs_list.append(run_secs)
+
+        if not phase_secs:
+            console.print("[yellow]No runs with sufficient artifact data.[/yellow]")
+            return
+
+        console.print()
+        console.print(f"[bold]Phase Duration Averages — {processed} runs[/bold]")
+        table = Table(show_header=True)
+        table.add_column("Phase")
+        table.add_column("Avg", justify="right")
+        table.add_column("Min", justify="right")
+        table.add_column("Max", justify="right")
+        table.add_column("Runs", justify="right", style="dim")
+
+        all_labels_seen: list[str] = []
+        for _, label in _PHASE_KEYS:
+            if label in phase_secs:
+                all_labels_seen.append(label)
+
+        for label in all_labels_seen:
+            vals = phase_secs[label]
+            avg = int(sum(vals) / len(vals))
+            table.add_row(label, _secs_to_str(avg), _secs_to_str(min(vals)), _secs_to_str(max(vals)), str(len(vals)))
+
+        console.print(table)
+        if total_secs_list:
+            avg_total = int(sum(total_secs_list) / len(total_secs_list))
+            console.print(f"\n  Average total run time: [bold]{_secs_to_str(avg_total)}[/bold]  (over {len(total_secs_list)} runs)")
+        console.print("[dim](durations inferred from artifact modification times)[/dim]\n")
+        return
+
+    # ---- SINGLE RUN ----
     if run:
         run_dir = runs_dir / run
         if not run_dir.exists():
