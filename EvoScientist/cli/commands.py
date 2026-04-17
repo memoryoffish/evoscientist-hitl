@@ -1147,7 +1147,7 @@ def runs_check(
             ("zh/summary-plain.zh.md",          False,      (topic_dir / "zh" / "summary-plain.zh.md").exists()),
         ]
 
-    # ---- ALL RUNS MATRIX ----
+    # ---- ALL RUNS COMPACT SUMMARY ----
     if all_runs or run is None:
         if not runs_dir.exists():
             console.print("[yellow]No runs directory found.[/yellow]")
@@ -1157,44 +1157,37 @@ def runs_check(
             key=lambda d: d.stat().st_mtime, reverse=True,
         )
 
-        LABELS = ["L1", "T", "L2", "Gap", "Sk", "Xtal", "Crit", "Iter", "Kill",
-                  "Panel", "ReRv", "Sum", "Rep", "Plain", "ZH", "ZHpl"]
-
-        table = Table(title="Pipeline Completeness — All Runs", show_header=True)
-        table.add_column("Run", no_wrap=True)
-        table.add_column("Pass", justify="right")
-        for lbl in LABELS:
-            table.add_column(lbl, justify="center")
-
+        rows: list[tuple] = []
         for run_dir in run_dirs:
             topic_dir = _get_topic_dir(run_dir)
             if not topic_dir:
                 continue
             checks = _build_checks(topic_dir)
-            pass_count = sum(1 for _, _, found in checks if found)
-            cells = []
-            for _, mandatory, found in checks:
-                if found:
-                    cells.append("[green]✓[/green]")
-                elif mandatory:
-                    cells.append("[red]✗[/red]")
-                else:
-                    cells.append("[dim]·[/dim]")
-            total_mandatory = sum(1 for _, m, _ in checks if m)
-            failed_mandatory = sum(1 for _, m, f in checks if m and not f)
-            run_name_str = (f"[green]{run_dir.name}[/green]" if failed_mandatory == 0
-                           else f"[yellow]{run_dir.name}[/yellow]" if failed_mandatory <= 2
-                           else run_dir.name)
-            table.add_row(run_name_str, f"{pass_count}/{len(checks)}", *cells)
+            total = len(checks)
+            pass_count = sum(1 for _, _, f in checks if f)
+            mandatory_fails = [lbl for lbl, m, f in checks if m and not f]
+            rows.append((run_dir.name, pass_count, total, mandatory_fails))
+
+        table = Table(title=f"Pipeline Completeness — {len(rows)} runs", show_header=True)
+        table.add_column("Run", no_wrap=True)
+        table.add_column("Pass", justify="right", no_wrap=True)
+        table.add_column("Missing mandatory items")
+
+        for name, passed, total, mfails in rows:
+            if not mfails:
+                name_str = f"[green]{name}[/green]"
+                miss_str = "[green]✓ all mandatory passed[/green]"
+            elif len(mfails) <= 2:
+                name_str = f"[yellow]{name}[/yellow]"
+                miss_str = "[yellow]" + ", ".join(mfails) + "[/yellow]"
+            else:
+                name_str = f"[red]{name}[/red]"
+                miss_str = "[red]" + ", ".join(mfails) + "[/red]"
+            table.add_row(name_str, f"{passed}/{total}", miss_str)
 
         console.print()
         console.print(table)
-        console.print(
-            "[dim]L1=landscape  T=trend  L2=deep-analysis  Gap=gap-map  Sk=sketches  "
-            "Xtal=crystallized  Crit=critic  Iter=iterations  Kill=killed-ideas  "
-            "Panel=expert-panel  ReRv=re-review  Sum=summary  Rep=report  "
-            "Plain=summary-plain⭐  ZH=zh-summary  ZHpl=zh-plain[/dim]\n"
-        )
+        console.print("[dim]Use 'evoscientist runs check <run>' for per-phase detail[/dim]\n")
         return
 
     # ---- SINGLE RUN DETAIL ----
