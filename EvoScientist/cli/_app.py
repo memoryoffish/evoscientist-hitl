@@ -51,3 +51,7 @@ app.add_typer(mcp_app, name="mcp")
 # Channel subcommand group
 channel_app = typer.Typer(help="Channel management commands")
 app.add_typer(channel_app, name="channel")
+
+# Runs subcommand group
+runs_app = typer.Typer(help="Manage research run directories")
+app.add_typer(runs_app, name="runs")

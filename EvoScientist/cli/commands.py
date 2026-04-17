@@ -15,7 +15,7 @@ from rich.table import Table
 
 from ..paths import ensure_dirs, set_workspace_root
 from ..stream.display import console
-from ._app import app, channel_app, config_app, mcp_app
+from ._app import app, channel_app, config_app, mcp_app, runs_app
 from ._constants import build_metadata
 from .agent import (
     _create_session_workspace,
@@ -711,6 +711,165 @@ def supervise(
                 console.print("\n[dim]Stopped watching.[/dim]")
 
     asyncio.run(_run())
+
+
+# =============================================================================
+# Runs commands
+# =============================================================================
+
+
+def _get_runs_dir(workdir: str | None) -> Path:
+    from ..paths import RUNS_DIR, set_workspace_root
+
+    if workdir:
+        set_workspace_root(workdir)
+    return Path(RUNS_DIR)
+
+
+def _run_size(run_dir: Path) -> int:
+    total = 0
+    for f in run_dir.rglob("*"):
+        if f.is_file():
+            total += f.stat().st_size
+    return total
+
+
+def _format_size(n: int) -> str:
+    if n < 1024:
+        return f"{n}B"
+    if n < 1024**2:
+        return f"{n / 1024:.1f}KB"
+    if n < 1024**3:
+        return f"{n / 1024**2:.1f}MB"
+    return f"{n / 1024**3:.1f}GB"
+
+
+@runs_app.callback(invoke_without_command=True)
+def runs_callback(ctx: typer.Context):
+    """Manage research run directories"""
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(runs_list)
+
+
+@runs_app.command("list")
+def runs_list(
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    all_runs: bool = typer.Option(False, "--all", "-a", help="Show all runs (default: 20 most recent)"),
+):
+    """List all run directories with Phase, size, and age."""
+    import asyncio
+    from ..tools.run_inspector import list_runs
+
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print(f"[yellow]Runs directory not found: {runs_dir}[/yellow]")
+        return
+
+    runs = asyncio.run(list_runs.ainvoke({"limit": 0 if all_runs else 20}))
+    if not runs:
+        console.print("[yellow]No runs found.[/yellow]")
+        return
+
+    table = Table(title=f"Runs — {runs_dir}", show_header=True)
+    table.add_column("Run", style="cyan")
+    table.add_column("Phase")
+    table.add_column("Age")
+    table.add_column("Artifacts", justify="right")
+    table.add_column("Size", justify="right")
+    table.add_column("Note", style="yellow")
+
+    for r in runs:
+        rd = runs_dir / r["run_name"]
+        size = _format_size(_run_size(rd)) if rd.exists() else "?"
+        note_flag = "📋" if r.get("has_supervisor_note") else ""
+        table.add_row(
+            r["run_name"],
+            r["phase"],
+            r["age"],
+            str(r["artifact_count"]),
+            size,
+            note_flag,
+        )
+    console.print(table)
+    if not all_runs and len(runs) == 20:
+        console.print("[dim]Use --all to see all runs.[/dim]")
+
+
+@runs_app.command("delete")
+def runs_delete(
+    run_name: str = typer.Argument(..., help="Run name to delete"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation"),
+):
+    """Delete a run directory and all its contents."""
+    import shutil
+
+    runs_dir = _get_runs_dir(workdir)
+    run_dir = runs_dir / run_name
+    if not run_dir.exists():
+        console.print(f"[red]Run '{run_name}' not found in {runs_dir}[/red]")
+        raise typer.Exit(1)
+
+    size = _format_size(_run_size(run_dir))
+    if not yes:
+        confirm = typer.confirm(f"Delete run '{run_name}' ({size})? This cannot be undone.")
+        if not confirm:
+            console.print("[dim]Cancelled.[/dim]")
+            return
+
+    shutil.rmtree(run_dir)
+    console.print(f"[green]Deleted run '{run_name}' ({size}).[/green]")
+
+
+@runs_app.command("cleanup")
+def runs_cleanup(
+    older_than: int = typer.Option(7, "--older-than", "-o", help="Delete runs older than N days"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be deleted without deleting"),
+):
+    """Delete run directories older than N days.
+
+    Example: delete all runs older than 14 days:
+      evoscientist runs cleanup --older-than 14
+    """
+    import shutil
+    import time
+
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print(f"[yellow]Runs directory not found: {runs_dir}[/yellow]")
+        return
+
+    cutoff = time.time() - older_than * 86400
+    candidates = []
+    for child in sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime):
+        if child.is_dir() and child.stat().st_mtime < cutoff:
+            candidates.append(child)
+
+    if not candidates:
+        console.print(f"[green]No runs older than {older_than} days.[/green]")
+        return
+
+    total_size = sum(_run_size(c) for c in candidates)
+    console.print(f"Found {len(candidates)} runs older than {older_than} days ({_format_size(total_size)} total):")
+    for c in candidates:
+        mtime_str = datetime.fromtimestamp(c.stat().st_mtime).strftime("%Y-%m-%d")
+        console.print(f"  [dim]{mtime_str}[/dim]  {c.name}  ({_format_size(_run_size(c))})")
+
+    if dry_run:
+        console.print("[yellow]Dry run — nothing deleted.[/yellow]")
+        return
+
+    if not yes:
+        confirm = typer.confirm(f"Delete {len(candidates)} runs ({_format_size(total_size)})? This cannot be undone.")
+        if not confirm:
+            console.print("[dim]Cancelled.[/dim]")
+            return
+
+    for c in candidates:
+        shutil.rmtree(c)
+    console.print(f"[green]Deleted {len(candidates)} runs ({_format_size(total_size)}).[/green]")
 
 
 # =============================================================================
