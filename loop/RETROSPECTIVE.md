@@ -1,0 +1,172 @@
+# EvoScientist Framework Improvements — V1-V24 Retrospective
+
+**Period:** 2026-04-17 ~ 2026-04-18  
+**Status:** Active (loop continues)
+
+This document summarizes all local improvements made on top of the upstream EvoScientist framework.
+See `CHANGELOG.md` for the full change log.
+
+---
+
+## Why These Changes
+
+The user identified two systemic problems:
+
+1. **Missing real-time interaction model** — No way to communicate with a running research pipeline, inject guidance mid-run, or monitor progress without waiting for it to finish.
+
+2. **Insufficient isolation** — Multiple concurrent runs could share SQLite databases, skill files, and state, leading to silent corruption.
+
+---
+
+## Changes by Theme
+
+### Theme 1: Run Isolation
+
+Each run now lives in a fully isolated `runs/<name>/` directory with no shared state.
+
+| Version | Change |
+|---------|--------|
+| V1 | `sessions.db` per run (`runs/X/session.db`) instead of global `~/.config/evoscientist/sessions.db` |
+| V6 | Skill snapshot at run start (`runs/X/.skills/`) — concurrent runs can't corrupt each other's skills |
+| V8 | Auto log file (`runs/X/log.txt`) — Rich console tee'd via `_TeeStream`, ANSI stripped |
+| V9 | Run lifecycle status (`runs/X/.run-status.json`) with `status/pid/started_at/ended_at` |
+| V10 | PID liveness check — if PID dead but status=running → auto-rewrite to `crashed` |
+
+**Result:** A complete, hermetic run directory. Two runs running simultaneously share nothing.
+
+### Theme 2: Human-in-the-Loop (HITL) Supervision
+
+A human can now monitor and guide a running pipeline from a second terminal window.
+
+| Version | Change |
+|---------|--------|
+| V2 | Expert panel independence — 4 experts run in separate subagent contexts (no anchoring bias) |
+| V3 | `supervisor-agent` + 5 tools: `list_runs`, `get_run_status`, `read_run_artifact`, `inject_research_note`, `get_run_log_tail` |
+| V4 | Supervisor note protocol — agent reads `supervisor-note.md` at each Phase transition, treats as high-priority guidance |
+| V5 | `evoscientist supervise` CLI — list all runs, watch one run, inject guidance, auto-stop on terminal state |
+| V12 | `report_phase(phase)` tool — agent reports current Phase in real time to `.run-status.json` |
+| V22 | `evoscientist status` — top-level quick dashboard, shows latest run status without needing subcommands |
+
+**Workflow:**
+```bash
+# Terminal 1: start long run
+uv run python -m EvoScientist -m run -n my-run --auto-approve --ui cli -p "$(cat prompt.txt)"
+
+# Terminal 2: monitor + guide
+evoscientist status                          # quick snapshot
+evoscientist supervise my-run --watch        # live 10s refresh
+evoscientist supervise my-run --inject "Focus on quantization methods only"
+```
+
+### Theme 3: Run Management CLI
+
+A full suite of commands to manage the `runs/` directory.
+
+| Command | Version | Function |
+|---------|---------|----------|
+| `runs list` | V7 | Table with Status/Phase/Age/Size |
+| `runs delete` | V7 | Delete a single run |
+| `runs cleanup` | V7 | Delete runs older than N days |
+| `runs report` | V11 | Aggregate summaries → `RESULTS.md` |
+| `runs diff` | V13 | Compare two runs (metadata + artifact diff + summary diff) |
+| `runs open` | V19 | Open run directory in system file manager |
+| `runs check` | V23-V24 | Pipeline completeness checklist per phase |
+
+### Theme 4: Analytics
+
+Extract insight from completed runs without re-running them.
+
+| Command | Version | Function |
+|---------|---------|----------|
+| `runs stats` | V17 | Expert panel verdict statistics (PASS/REVISE/REJECT, B%/D% concern rates) |
+| `runs stats --all` | V17 | Cross-run table |
+| `runs critic` | V18 | Critic score evolution across Phase 3 iterations |
+| `runs check <run>` | V23 | Per-phase deliverable checklist (16 checks across Phases 1-5) |
+| `runs check --all` | V24 | Cross-run compliance matrix |
+
+**Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation).
+
+### Theme 5: Pipeline Quality
+
+Improvements to the research pipeline's output quality and compliance.
+
+| Version | Change |
+|---------|--------|
+| V9-V12 | Expert panel re-review compliance tracking (via `runs stats`) |
+| V20 | `Re-Review` compliance column in `runs stats --all` table |
+| V21 | SKILL.md Phase 3.5 step 5 — ASCII warning box + checklist to prevent re-review skipping |
+| V21 | `prompts.py` — inline RE-REVIEW MANDATORY reminder at Phase 3.5 |
+
+### Theme 6: Documentation
+
+| Version | Change |
+|---------|--------|
+| V14 | End-to-end integration validation of V8-V13 features |
+| V15 | `docs/new/usage-guide.md` Sections 10-11: supervisor/monitoring commands |
+| V16 | Fixed `--watch` help text; initial `CHANGELOG.md` |
+| V22 | `CHANGELOG.md` updated to V22; `evoscientist status` added |
+
+---
+
+## Complete Run Directory Structure (V1-V12)
+
+```
+runs/<name>/
+├── artifacts/              ← research output
+│   └── <topic>/
+│       ├── landscape.md
+│       ├── deep-analysis.md
+│       ├── gap-map.md
+│       ├── questions.md
+│       ├── crystallized-methods.md
+│       ├── critic-reviews/critic-N.md
+│       ├── iterations/iteration-N.md
+│       ├── killed-ideas.md
+│       ├── expert-panel-review.md
+│       ├── expert-panel-review-revised.md  ← mandatory if any REVISE
+│       ├── summary.md
+│       ├── report.md
+│       ├── summary-plain.md               ← ⭐ Phase 4.5
+│       └── zh/
+│           ├── summary.zh.md
+│           └── summary-plain.zh.md
+├── session.db              ← LangGraph checkpoint (V1)
+├── .skills/                ← frozen skills snapshot (V6)
+├── .run-status.json        ← {status, pid, started_at, current_phase, ended_at} (V9+V12)
+├── log.txt                 ← full console output, ANSI-stripped (V8)
+└── supervisor-note.md      ← human injection target (V4)
+```
+
+---
+
+## Useful Commands Reference
+
+```bash
+# Start a run
+uv run python -m EvoScientist -m run -n <name> --auto-approve --ui cli -p "..."
+
+# Monitor
+evoscientist status                          # latest run quick view
+evoscientist supervise <run>                 # detailed status
+evoscientist supervise <run> --watch         # live refresh
+evoscientist supervise <run> --inject "..."  # inject guidance
+
+# Manage runs
+evoscientist runs list
+evoscientist runs check <run>               # completeness checklist
+evoscientist runs check --all               # cross-run matrix
+evoscientist runs stats --all               # expert panel stats
+evoscientist runs critic <run>              # critic score evolution
+evoscientist runs diff <a> <b>              # compare two runs
+evoscientist runs report                    # aggregate → RESULTS.md
+evoscientist runs open <run>                # open in Finder
+```
+
+---
+
+## Remaining Gaps
+
+1. **Re-review compliance** — SKILL.md V21 strengthens enforcement, but only verifiable by running a new run
+2. **Cross-run idea deduplication** — Same idea appearing in multiple runs isn't tracked
+3. **Phase timeline** — `.run-status.json` `phase_updated_at` could show per-phase duration, but most existing runs predate V9 (no `.run-status.json`)
+4. **`runs check` matrix column legibility** — Table too wide for narrow terminals; short column codes help but still cramped
