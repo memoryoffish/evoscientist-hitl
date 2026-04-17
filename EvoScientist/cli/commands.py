@@ -594,6 +594,125 @@ def serve(
 
 
 # =============================================================================
+# Supervise command
+# =============================================================================
+
+
+@app.command()
+def supervise(
+    run_name: str | None = typer.Argument(
+        None, help="Run name to monitor (shows list if omitted)"
+    ),
+    workdir: str | None = typer.Option(
+        None, "--workdir", "-w", help="Workspace root (default: current directory)"
+    ),
+    watch: bool = typer.Option(
+        False, "--watch", help="Poll for updates every 30 seconds"
+    ),
+    inject: str | None = typer.Option(
+        None, "--inject", "-i", help="Inject a supervisor note and exit"
+    ),
+):
+    """Monitor and guide a running research session.
+
+    Examples:
+      # List all runs
+      evoscientist supervise
+
+      # Check status of a specific run
+      evoscientist supervise kv-cache-v2
+
+      # Inject guidance into a running run
+      evoscientist supervise kv-cache-v2 --inject "Focus on quantization only, skip eviction"
+
+      # Watch a run (updates every 30s)
+      evoscientist supervise kv-cache-v2 --watch
+    """
+    import asyncio
+    import time
+
+    from ..paths import set_workspace_root
+    from ..tools.run_inspector import (
+        get_run_log_tail,
+        get_run_status,
+        inject_research_note,
+        list_runs,
+    )
+
+    if workdir:
+        set_workspace_root(workdir)
+
+    async def _run():
+        if run_name is None:
+            # List all runs
+            runs = await list_runs.ainvoke({})
+            if not runs:
+                console.print("[yellow]No runs found in the current workspace.[/yellow]")
+                return
+            table = Table(title="EvoScientist Runs", show_header=True)
+            table.add_column("Run", style="cyan")
+            table.add_column("Phase")
+            table.add_column("Age")
+            table.add_column("Artifacts", justify="right")
+            table.add_column("Note", style="yellow")
+            for r in runs:
+                note_flag = "📋" if r.get("has_supervisor_note") else ""
+                table.add_row(
+                    r["run_name"],
+                    r["phase"],
+                    r["age"],
+                    str(r["artifact_count"]),
+                    note_flag,
+                )
+            console.print(table)
+            return
+
+        if inject:
+            result = await inject_research_note.ainvoke(
+                {"run_name": run_name, "note": inject}
+            )
+            console.print(f"[green]{result}[/green]")
+            return
+
+        def _print_status(status: dict) -> None:
+            if "error" in status:
+                console.print(f"[red]{status['error']}[/red]")
+                return
+            console.print(f"\n[bold cyan]Run:[/bold cyan] {status['run_name']}")
+            console.print(f"[bold]Phase:[/bold] {status['phase']}")
+            files = status.get("artifact_files", [])
+            if files:
+                console.print(f"\n[bold]Artifacts ({len(files)}):[/bold]")
+                for f in files[-10:]:
+                    console.print(f"  [dim]{f['age']:>10}[/dim]  {f['path']}  [dim]{f['size']}[/dim]")
+                if len(files) > 10:
+                    console.print(f"  [dim]... and {len(files) - 10} more[/dim]")
+            note = status.get("supervisor_note", "")
+            if note:
+                console.print(f"\n[yellow bold]Supervisor Note:[/yellow bold]\n{note.strip()}")
+            log = status.get("log_tail", "")
+            if log:
+                console.print(f"\n[bold]Log (last 20 lines):[/bold]\n[dim]{log}[/dim]")
+
+        if not watch:
+            status = await get_run_status.ainvoke({"run_name": run_name})
+            _print_status(status)
+        else:
+            console.print(f"[dim]Watching {run_name} (Ctrl+C to stop)...[/dim]")
+            try:
+                while True:
+                    status = await get_run_status.ainvoke({"run_name": run_name})
+                    console.clear()
+                    console.print(f"[dim]Updated at {datetime.now().strftime('%H:%M:%S')}[/dim]")
+                    _print_status(status)
+                    time.sleep(30)
+            except KeyboardInterrupt:
+                console.print("\n[dim]Stopped watching.[/dim]")
+
+    asyncio.run(_run())
+
+
+# =============================================================================
 # Config commands
 # =============================================================================
 
