@@ -2111,6 +2111,20 @@ def runs_stats(
         "[dim]B% = Expert B (Theory) concern rate  |  D% = Expert D (Prior Art) concern rate  |  "
         "Re-Review = mandatory re-review step completed[/dim]\n"
     )
+    # Summary stats
+    all_total = sum(s["total"] for _, s, *_ in rows)
+    all_pass = sum(s["pass_"] for _, s, *_ in rows)
+    all_revise = sum(s["revise"] for _, s, *_ in rows)
+    all_reject = sum(s["reject"] for _, s, *_ in rows)
+    critic_counts = [cc for *_, cc in rows if cc > 0]
+    avg_critic = round(sum(critic_counts) / len(critic_counts), 1) if critic_counts else 0
+
+    console.print(
+        f"[dim]Totals across {len(rows)} runs: "
+        f"{all_total} methods  —  {all_pass} PASS / {all_revise} REVISE / {all_reject} REJECT  "
+        f"— avg critic rounds: {avg_critic}[/dim]"
+    )
+
     # Compliance warning
     compliance_fails = [(n, s["revise"]) for n, s, _, has_re, _cc in rows if s["revise"] > 0 and not has_re]
     if compliance_fails:
