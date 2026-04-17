@@ -4,6 +4,21 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V43 — CHANGELOG/RETROSPECTIVE to V42 (2026-04-18)
+
+CHANGELOG updated with V42-V43 entries. RETROSPECTIVE updated to V43.
+
+## V42 — `runs search --type` Artifact Type Filter (2026-04-18)
+
+Added `--type / -t` option to `runs search`: 10 predefined artifact types
+(critic, expert, summary, methods, landscape, gap, questions, iterations,
+killed, report) each mapped to glob patterns. Unknown type shows error list.
+
+```bash
+evoscientist runs search "eviction" --type critic     # critic files only
+evoscientist runs search "PASS" --type expert         # expert panels only
+```
+
 ## V41 — CHANGELOG/RETROSPECTIVE to V40 (2026-04-18)
 
 CHANGELOG updated to V40. RETROSPECTIVE updated to V41: Theme 4 extends
