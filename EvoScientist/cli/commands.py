@@ -1597,6 +1597,28 @@ def _parse_expert_panel(text: str) -> dict:
             )
             concern[key] = sum(1 for h in hits if h != "PASS")
 
+    # Format 3: "### FINAL VERDICT: REVISE" (val-kvcache-v3 style)
+    if not panel_verdicts:
+        final_verdicts = re.findall(r"###\s+FINAL VERDICT:\s*(PASS|REVISE|REJECT)", text)
+        if final_verdicts:
+            for v in final_verdicts:
+                total += 1
+                if v == "PASS":
+                    pass_ += 1
+                elif v == "REVISE":
+                    revise += 1
+                else:
+                    reject += 1
+            # Expert concerns: non-standard vocab (NEEDS_WORK, SHAKY, etc.) map to concern
+            _pass_like = {"PASS", "CLEAR", "CRYSTAL_CLEAR", "SOUND", "APPROVED", "OK", "PASS_CONDITIONAL"}
+            for label, key in [("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")]:
+                hits = re.findall(
+                    rf"###\s+Expert {label}[^:]*:\s+(\w+)",
+                    text,
+                )
+                concern[key] = sum(1 for h in hits if h.upper() not in _pass_like)
+            panel_verdicts = final_verdicts  # mark as found so Format 2 is skipped
+
     # Format 2: "- **Overall:** REVISE/REJECT/PASS"
     if not panel_verdicts:
         overall_hits = re.findall(r"\*\*Overall:\*\*\s+(PASS|REVISE|REJECT)", text)
