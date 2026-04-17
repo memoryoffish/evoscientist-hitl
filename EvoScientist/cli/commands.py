@@ -1761,10 +1761,16 @@ def runs_timeline(
             if label in phase_secs:
                 all_labels_seen.append(label)
 
+        # Identify bottleneck: phase with highest average duration
+        avgs = {lbl: int(sum(phase_secs[lbl]) / len(phase_secs[lbl])) for lbl in all_labels_seen}
+        bottleneck = max(avgs, key=avgs.__getitem__)
+
         for label in all_labels_seen:
             vals = phase_secs[label]
-            avg = int(sum(vals) / len(vals))
-            table.add_row(label, _secs_to_str(avg), _secs_to_str(min(vals)), _secs_to_str(max(vals)), str(len(vals)))
+            avg = avgs[label]
+            is_bottleneck = label == bottleneck
+            avg_str = f"[bold red]{_secs_to_str(avg)} ⚠[/bold red]" if is_bottleneck else _secs_to_str(avg)
+            table.add_row(label, avg_str, _secs_to_str(min(vals)), _secs_to_str(max(vals)), str(len(vals)))
 
         console.print(table)
         if total_secs_list:
@@ -1957,6 +1963,12 @@ def runs_stats(
                     f"{stats['revise']} REVISE verdict(s) but no expert-panel-review-revised.md found. "
                     f"The mandatory re-review step (SKILL.md §3.5) was skipped."
                 )
+
+        # Critic rounds
+        arts = run_dir / "artifacts"
+        critic_files = list(arts.rglob("critic-reviews/critic-*.md")) if arts.exists() else []
+        if critic_files:
+            console.print(f"\n  Critic rounds: [bold]{len(critic_files)}[/bold]  ({', '.join(sorted(f.name for f in critic_files))})")
         return
 
     # --- Cross-run summary ---
@@ -1980,10 +1992,12 @@ def runs_stats(
             continue
         # Compliance check: REVISE verdicts should have a re-review file
         has_re_review = False
+        critic_count = 0
         arts_dir = run_dir / "artifacts"
         if arts_dir.exists():
             has_re_review = any(arts_dir.rglob("expert-panel-review-revised.md"))
-        rows.append((run_dir.name, stats, status_json.get("run_status", "unknown"), has_re_review))
+            critic_count = len(list(arts_dir.rglob("critic-reviews/critic-*.md")))
+        rows.append((run_dir.name, stats, status_json.get("run_status", "unknown"), has_re_review, critic_count))
 
     if not rows:
         console.print("[yellow]No runs with expert panel data found.[/yellow]")
@@ -1998,8 +2012,9 @@ def runs_stats(
     table.add_column("B%", justify="right", header_style="yellow", style="yellow")
     table.add_column("D%", justify="right", header_style="magenta", style="magenta")
     table.add_column("Re-Review", justify="center")
+    table.add_column("Critic#", justify="right", style="dim")
 
-    for run_name, stats, status, has_re_review in rows:
+    for run_name, stats, status, has_re_review, critic_count in rows:
         total = stats["total"]
         b_pct = f"{100*stats['concern_b']//total}%" if total else "—"
         d_pct = f"{100*stats['concern_d']//total}%" if total else "—"
@@ -2017,6 +2032,7 @@ def runs_stats(
             b_pct,
             d_pct,
             re_review_str,
+            str(critic_count) if critic_count else "—",
         )
 
     console.print()
@@ -2026,7 +2042,7 @@ def runs_stats(
         "Re-Review = mandatory re-review step completed[/dim]\n"
     )
     # Compliance warning
-    compliance_fails = [(n, s["revise"]) for n, s, _, has_re in rows if s["revise"] > 0 and not has_re]
+    compliance_fails = [(n, s["revise"]) for n, s, _, has_re, _cc in rows if s["revise"] > 0 and not has_re]
     if compliance_fails:
         console.print(f"[red bold]⚠ {len(compliance_fails)} run(s) missing mandatory re-review:[/red bold]")
         for n, rv in compliance_fails:
