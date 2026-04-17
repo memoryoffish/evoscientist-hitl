@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V24 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (loop continues)
+**Status:** Active (V30, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -71,6 +71,7 @@ A full suite of commands to manage the `runs/` directory.
 | `runs diff` | V13 | Compare two runs (metadata + artifact diff + summary diff) |
 | `runs open` | V19 | Open run directory in system file manager |
 | `runs check` | V23-V24 | Pipeline completeness checklist per phase |
+| `runs timeline` | V28-V29 | Phase start times + durations (V28: phase_log; V29: mtime fallback for old runs) |
 
 ### Theme 4: Analytics
 
@@ -82,7 +83,8 @@ Extract insight from completed runs without re-running them.
 | `runs stats --all` | V17 | Cross-run table |
 | `runs critic` | V18 | Critic score evolution across Phase 3 iterations |
 | `runs check <run>` | V23 | Per-phase deliverable checklist (16 checks across Phases 1-5) |
-| `runs check --all` | V24 | Cross-run compliance matrix |
+| `runs check --all` | V24→V27 | V24: wide 18-col matrix; V27: compact 3-col missing-items format |
+| `runs timeline <run>` | V28-V29 | Phase duration timeline, retroactive mtime inference for pre-V28 runs |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation).
 
@@ -96,8 +98,20 @@ Improvements to the research pipeline's output quality and compliance.
 | V20 | `Re-Review` compliance column in `runs stats --all` table |
 | V21 | SKILL.md Phase 3.5 step 5 — ASCII warning box + checklist to prevent re-review skipping |
 | V21 | `prompts.py` — inline RE-REVIEW MANDATORY reminder at Phase 3.5 |
+| V28 | `report_phase()` accumulates `phase_log` array for per-phase duration analysis |
 
-### Theme 6: Documentation
+### Theme 6: UX Polish (V26-V29)
+
+Smaller improvements to the human-in-the-loop experience.
+
+| Version | Change |
+|---------|--------|
+| V26 | `evoscientist status` shows pipeline check summary (mandatory fails inline) |
+| V27 | `runs check --all` redesigned from wide matrix → compact 3-col missing-items format |
+| V28 | `runs timeline` command — phase log + duration table |
+| V29 | `runs timeline` retroactive mtime inference for pre-V28 runs; `status` shows phase elapsed time |
+
+### Theme 7: Documentation
 
 | Version | Change |
 |---------|--------|
@@ -105,6 +119,8 @@ Improvements to the research pipeline's output quality and compliance.
 | V15 | `docs/new/usage-guide.md` Sections 10-11: supervisor/monitoring commands |
 | V16 | Fixed `--watch` help text; initial `CHANGELOG.md` |
 | V22 | `CHANGELOG.md` updated to V22; `evoscientist status` added |
+| V25 | `loop/RETROSPECTIVE.md` — V1-V24 full retrospective |
+| V30 | `RETROSPECTIVE.md` updated to V30 |
 
 ---
 
@@ -154,7 +170,8 @@ evoscientist supervise <run> --inject "..."  # inject guidance
 # Manage runs
 evoscientist runs list
 evoscientist runs check <run>               # completeness checklist
-evoscientist runs check --all               # cross-run matrix
+evoscientist runs check --all               # compact missing-items table
+evoscientist runs timeline <run>            # phase duration timeline
 evoscientist runs stats --all               # expert panel stats
 evoscientist runs critic <run>              # critic score evolution
 evoscientist runs diff <a> <b>              # compare two runs
@@ -167,6 +184,6 @@ evoscientist runs open <run>                # open in Finder
 ## Remaining Gaps
 
 1. **Re-review compliance** — SKILL.md V21 strengthens enforcement, but only verifiable by running a new run
-2. **Cross-run idea deduplication** — Same idea appearing in multiple runs isn't tracked
-3. **Phase timeline** — `.run-status.json` `phase_updated_at` could show per-phase duration, but most existing runs predate V9 (no `.run-status.json`)
-4. **`runs check` matrix column legibility** — Table too wide for narrow terminals; short column codes help but still cramped
+2. **Cross-run idea deduplication** — Same idea appearing in multiple runs isn't tracked (needs TF-IDF or embedding similarity)
+3. **Phase timeline accuracy** — V29 mtime inference is approximate; exact data requires a new run with V28's `phase_log`
+4. **`runs timeline --all`** — Cross-run average phase duration not yet implemented
