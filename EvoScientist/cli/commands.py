@@ -25,6 +25,7 @@ from .agent import (
     setup_run_log_file,
     snapshot_skills_for_run,
     teardown_run_log_file,
+    write_run_status,
 )
 from .channel import (
     ChannelMessage,
@@ -677,11 +678,28 @@ def supervise(
             console.print(f"[green]{result}[/green]")
             return
 
+        _STATUS_COLOR = {
+            "running": "green",
+            "completed": "cyan",
+            "failed": "red",
+            "unknown": "dim",
+        }
+
         def _print_status(status: dict) -> None:
             if "error" in status:
                 console.print(f"[red]{status['error']}[/red]")
                 return
-            console.print(f"\n[bold cyan]Run:[/bold cyan] {status['run_name']}")
+            run_status = status.get("run_status", "unknown")
+            status_color = _STATUS_COLOR.get(run_status, "dim")
+            started = status.get("started_at", "")
+            ended = status.get("ended_at", "")
+            time_info = f"  [dim]started {started}[/dim]" if started else ""
+            if ended:
+                time_info += f"  [dim]→ ended {ended}[/dim]"
+            console.print(
+                f"\n[bold cyan]Run:[/bold cyan] {status['run_name']}  "
+                f"[{status_color}]● {run_status.upper()}[/{status_color}]{time_info}"
+            )
             console.print(f"[bold]Phase:[/bold] {status['phase']}")
             files = status.get("artifact_files", [])
             if files:
@@ -701,14 +719,20 @@ def supervise(
             status = await get_run_status.ainvoke({"run_name": run_name})
             _print_status(status)
         else:
-            console.print(f"[dim]Watching {run_name} (Ctrl+C to stop)...[/dim]")
+            console.print(f"[dim]Watching {run_name} every 10s (Ctrl+C to stop)...[/dim]")
             try:
                 while True:
                     status = await get_run_status.ainvoke({"run_name": run_name})
                     console.clear()
                     console.print(f"[dim]Updated at {datetime.now().strftime('%H:%M:%S')}[/dim]")
                     _print_status(status)
-                    time.sleep(30)
+                    # Stop watching automatically when run completes or fails
+                    if status.get("run_status") in ("completed", "failed"):
+                        console.print(
+                            f"\n[dim]Run {status.get('run_status')} — stopped watching.[/dim]"
+                        )
+                        break
+                    await asyncio.sleep(10)
             except KeyboardInterrupt:
                 console.print("\n[dim]Stopped watching.[/dim]")
 
@@ -772,8 +796,11 @@ def runs_list(
         console.print("[yellow]No runs found.[/yellow]")
         return
 
+    _STATUS_STYLE = {"running": "green", "completed": "cyan", "failed": "red", "unknown": "dim"}
+
     table = Table(title=f"Runs — {runs_dir}", show_header=True)
     table.add_column("Run", style="cyan")
+    table.add_column("Status")
     table.add_column("Phase")
     table.add_column("Age")
     table.add_column("Artifacts", justify="right")
@@ -784,8 +811,11 @@ def runs_list(
         rd = runs_dir / r["run_name"]
         size = _format_size(_run_size(rd)) if rd.exists() else "?"
         note_flag = "📋" if r.get("has_supervisor_note") else ""
+        rs = r.get("run_status", "unknown")
+        status_style = _STATUS_STYLE.get(rs, "dim")
         table.add_row(
             r["run_name"],
+            f"[{status_style}]{rs}[/{status_style}]",
             r["phase"],
             r["age"],
             str(r["artifact_count"]),
@@ -1413,7 +1443,7 @@ def _main_callback(
     # Snapshot skills into run directory for per-run isolation
     if effective_mode == "run" and workspace_dir:
         snapshot_skills_for_run(workspace_dir)
-        setup_run_log_file(workspace_dir, debug=debug)
+        setup_run_log_file(workspace_dir, debug=debug, run_name=name)
 
     if prompt:
         # Single-shot mode: wrap in persistent checkpointer
@@ -1443,13 +1473,18 @@ def _main_callback(
         import nest_asyncio  # type: ignore[import-untyped]
 
         nest_asyncio.apply()
+        _run_failed = False
         try:
             asyncio.get_event_loop().run_until_complete(_single_shot())
+        except Exception:
+            _run_failed = True
+            raise
         finally:
             if effective_mode == "run":
-                teardown_run_log_file()
+                teardown_run_log_file(workspace_dir=workspace_dir, failed=_run_failed)
     else:
         # Interactive mode (default) — checkpointer managed inside cmd_interactive
+        _run_failed = False
         try:
             cmd_interactive(
                 show_thinking=show_thinking,
@@ -1464,9 +1499,12 @@ def _main_callback(
                 ui_backend=config.ui_backend,
                 config=config,
             )
+        except Exception:
+            _run_failed = True
+            raise
         finally:
             if effective_mode == "run":
-                teardown_run_log_file()
+                teardown_run_log_file(workspace_dir=workspace_dir, failed=_run_failed)
 
 
 def _configure_logging(debug: bool = False):

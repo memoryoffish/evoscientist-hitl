@@ -1,12 +1,12 @@
 """Agent loading and workspace helpers."""
 
+import json
 import logging
 import os
 import re
 import shutil
 import sys
 from datetime import datetime
-from io import IOBase
 from pathlib import Path
 from typing import IO
 
@@ -104,7 +104,7 @@ def _create_session_workspace(name: str | None = None) -> str:
     return workspace_dir
 
 
-def setup_run_log_file(workspace_dir: str, debug: bool = False) -> Path:
+def setup_run_log_file(workspace_dir: str, debug: bool = False, run_name: str | None = None) -> Path:
     """Create and activate a run-scoped log file at ``{workspace_dir}/log.txt``.
 
     Strategy:
@@ -126,6 +126,9 @@ def setup_run_log_file(workspace_dir: str, debug: bool = False) -> Path:
         f"Workspace: {workspace_dir}\n\n"
     )
     _LOG_FILE_HANDLE.flush()
+
+    # Write initial status: running
+    write_run_status(workspace_dir, "running", run_name=run_name or Path(workspace_dir).name)
 
     # Patch the shared Rich console so all console.print() calls tee to the log.
     # Rich stores its output target in self._file and calls self._file.write() at
@@ -153,8 +156,8 @@ def setup_run_log_file(workspace_dir: str, debug: bool = False) -> Path:
     return log_path
 
 
-def teardown_run_log_file() -> None:
-    """Write footer, restore Rich console's original file, and close the log handle."""
+def teardown_run_log_file(workspace_dir: str | None = None, failed: bool = False) -> None:
+    """Write footer, update run status, restore Rich console, and close the log handle."""
     global _LOG_FILE_HANDLE
     if _LOG_FILE_HANDLE is None:
         return
@@ -165,15 +168,46 @@ def teardown_run_log_file() -> None:
         if isinstance(getattr(_rich_console, "_file", None), _TeeStream):
             _rich_console._file = _rich_console._file._orig
 
+        status = "failed" if failed else "completed"
         _LOG_FILE_HANDLE.write(
-            f"\n=== EvoScientist Run Ended: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ===\n"
+            f"\n=== EvoScientist Run {status.capitalize()}: "
+            f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} ===\n"
         )
         _LOG_FILE_HANDLE.flush()
         _LOG_FILE_HANDLE.close()
+
+        if workspace_dir:
+            write_run_status(workspace_dir, status)
     except Exception:
         pass
     finally:
         _LOG_FILE_HANDLE = None
+
+
+def write_run_status(workspace_dir: str, status: str, **extra) -> None:
+    """Write ``{workspace_dir}/.run-status.json`` with lifecycle metadata.
+
+    Called at run start (``status="running"``), completion (``"completed"``),
+    and failure (``"failed"``). The supervisor reads this to show accurate state.
+    """
+    path = Path(workspace_dir) / ".run-status.json"
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    data: dict = {"status": status, **extra}
+    if status == "running":
+        data.setdefault("started_at", now)
+        data["pid"] = os.getpid()
+    else:
+        data["ended_at"] = now
+
+    try:
+        # Preserve existing fields (e.g. started_at when writing completed)
+        if path.exists():
+            existing = json.loads(path.read_text(encoding="utf-8"))
+            existing.update(data)
+            data = existing
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    except Exception:
+        pass  # non-fatal; status file is best-effort
 
 
 def snapshot_skills_for_run(workspace_dir: str) -> str | None:

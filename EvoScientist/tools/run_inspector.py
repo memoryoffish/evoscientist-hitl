@@ -8,6 +8,7 @@ Provides read-only visibility into ongoing EvoScientist runs:
   - get_run_log_tail()      — tail the run's log file
 """
 
+import json
 import os
 from datetime import datetime, UTC
 from pathlib import Path
@@ -69,6 +70,17 @@ def _infer_phase(artifact_files: list[str]) -> str:
     return "Phase 0 (starting)"
 
 
+def _read_run_status_json(run_dir: Path) -> dict:
+    """Read .run-status.json if present; returns {} otherwise."""
+    status_path = run_dir / ".run-status.json"
+    if status_path.exists():
+        try:
+            return json.loads(status_path.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
 # ---------------------------------------------------------------------------
 # Tools
 # ---------------------------------------------------------------------------
@@ -96,6 +108,7 @@ def list_runs(limit: int = 20) -> list[dict[str, Any]]:
                 artifact_files.extend(files)
         mtime = child.stat().st_mtime
         has_note = (child / "supervisor-note.md").exists()
+        run_status = _read_run_status_json(child)
         entries.append({
             "run_name": child.name,
             "last_modified": datetime.fromtimestamp(mtime, UTC).isoformat(),
@@ -103,6 +116,9 @@ def list_runs(limit: int = 20) -> list[dict[str, Any]]:
             "artifact_count": len(artifact_files),
             "phase": _infer_phase(artifact_files),
             "has_supervisor_note": has_note,
+            "run_status": run_status.get("status", "unknown"),  # running/completed/failed/unknown
+            "started_at": run_status.get("started_at", ""),
+            "ended_at": run_status.get("ended_at", ""),
         })
 
     entries.sort(key=lambda e: e["last_modified"], reverse=True)
@@ -155,8 +171,14 @@ def get_run_status(run_name: str) -> dict[str, Any]:
             log_tail = "\n".join(lines[-20:])
             break
 
+    run_status_json = _read_run_status_json(run_dir)
+
     return {
         "run_name": run_name,
+        "run_status": run_status_json.get("status", "unknown"),
+        "started_at": run_status_json.get("started_at", ""),
+        "ended_at": run_status_json.get("ended_at", ""),
+        "pid": run_status_json.get("pid"),
         "phase": phase,
         "artifact_files": artifact_files,
         "supervisor_note": supervisor_note,
