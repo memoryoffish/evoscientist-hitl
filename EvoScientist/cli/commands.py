@@ -773,7 +773,21 @@ def _format_size(n: int) -> str:
 
 @runs_app.callback(invoke_without_command=True)
 def runs_callback(ctx: typer.Context):
-    """Manage research run directories"""
+    """Manage and analyze research run directories.
+
+    \b
+    Management:
+      list      List runs with status/phase/size
+      delete    Delete a single run
+      cleanup   Delete runs older than N days
+      open      Open run directory in file manager
+      report    Aggregate summaries into RESULTS.md
+      diff      Compare two runs (artifacts + summary)
+    \b
+    Analytics:
+      stats     Expert panel verdict statistics across runs
+      critic    Critic score evolution across Phase 3 rounds
+    """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
 
@@ -903,6 +917,45 @@ def runs_cleanup(
     for c in candidates:
         shutil.rmtree(c)
     console.print(f"[green]Deleted {len(candidates)} runs ({_format_size(total_size)}).[/green]")
+
+
+@runs_app.command("open")
+def runs_open(
+    run: str = typer.Argument(..., help="Run name to open in file manager"),
+    artifacts: bool = typer.Option(False, "--artifacts", "-a", help="Open the artifacts/ subdirectory"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+):
+    """Open a run directory in the system file manager.
+
+    Example:
+      evoscientist runs open kv-cache-v2
+      evoscientist runs open kv-cache-v2 --artifacts
+    """
+    import subprocess
+    import sys
+
+    runs_dir = _get_runs_dir(workdir)
+    run_dir = runs_dir / run
+    if not run_dir.exists():
+        console.print(f"[red]Run not found: {run}[/red]")
+        raise typer.Exit(1)
+
+    target = run_dir / "artifacts" if artifacts else run_dir
+    if artifacts and not target.exists():
+        console.print(f"[yellow]No artifacts/ directory in {run}[/yellow]")
+        target = run_dir
+
+    if sys.platform == "darwin":
+        subprocess.run(["open", str(target)], check=False)
+    elif sys.platform.startswith("linux"):
+        subprocess.run(["xdg-open", str(target)], check=False)
+    elif sys.platform == "win32":
+        subprocess.run(["explorer", str(target)], check=False)
+    else:
+        console.print(f"[dim]{target}[/dim]")
+        return
+
+    console.print(f"[green]Opened:[/green] {target}")
 
 
 @runs_app.command("report")
