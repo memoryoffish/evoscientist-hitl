@@ -4,6 +4,29 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V39 — `runs --help` Updated + CHANGELOG/RETROSPECTIVE to V38 (2026-04-18)
+
+`runs` callback help text now lists all 10 subcommands including `timeline` and
+`similar` added in V31/V38. CHANGELOG updated to V38. RETROSPECTIVE updated to V38.
+
+## V38 — `runs similar` Cross-Run TF-IDF Method Deduplication (2026-04-18)
+
+New `evoscientist runs similar` command: reads `crystallized-methods.md` from all
+runs, extracts method names + descriptions, computes TF-IDF cosine similarity, and
+reports cross-run pairs above a threshold. Handles two file formats (V3+ icon format
+and early `### Idea N:` format). Color-coded output: red ≥0.65, yellow ≥0.50.
+
+```bash
+evoscientist runs similar                     # threshold 0.35
+evoscientist runs similar --threshold 0.2    # wider net
+evoscientist runs similar --all-methods       # include killed ideas
+```
+
+## V37 — CHANGELOG to V36 + RETROSPECTIVE to V36 (2026-04-18)
+
+CHANGELOG updated with V32-V36 (5 missing versions). RETROSPECTIVE updated:
+Theme 4 and Theme 6 extended to V36, Remaining Gaps revised, header updated.
+
 ## V36 — `runs stats --all` Cross-Run Totals Summary (2026-04-18)
 
 Cross-run aggregate row below `runs stats --all` table: total methods, PASS/REVISE/REJECT

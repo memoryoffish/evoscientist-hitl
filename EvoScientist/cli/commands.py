@@ -930,6 +930,8 @@ def runs_callback(ctx: typer.Context):
       check     Pipeline completeness checklist (which phases ran?)
       stats     Expert panel verdict statistics across runs
       critic    Critic score evolution across Phase 3 rounds
+      timeline  Phase duration timeline (--all for cross-run benchmarks)
+      similar   Cross-run method deduplication via TF-IDF similarity
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
