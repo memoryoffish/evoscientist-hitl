@@ -4,6 +4,68 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V31 — `runs timeline --all` (2026-04-18)
+
+Cross-run phase duration averages using mtime inference. Shows Avg/Min/Max/Runs
+for each pipeline phase across all 22 historical runs. Key finding: Phase 3 Critic
+is the bottleneck (avg 23m, max 54m); average total run time is 58 minutes.
+
+```bash
+evoscientist runs timeline --all    # cross-run phase benchmarks
+evoscientist runs timeline my-run   # single run detail
+```
+
+## V30 — RETROSPECTIVE.md Update (2026-04-18)
+
+Updated `loop/RETROSPECTIVE.md` to cover V26-V30: new Theme 6 (UX Polish) and
+Theme 7 (Documentation), updated commands reference, revised remaining gaps.
+
+## V29 — Timeline Retroactive Inference + Status Phase Elapsed (2026-04-18)
+
+Two improvements: (1) `runs timeline` now infers phase start times from artifact
+file modification timestamps for pre-V28 runs, making it useful for all 26 historical
+runs; (2) `evoscientist status` shows elapsed time since current phase started when
+the run is active (e.g., `Phase 3  (23m elapsed)`).
+
+## V28 — Phase Timeline Instrumentation + `runs timeline` Command (2026-04-18)
+
+`report_phase()` now accumulates a `phase_log` array in `.run-status.json` instead
+of overwriting `current_phase`. New `evoscientist runs timeline` command reads this
+log and shows start times and durations for each phase.
+
+## V27 — `runs check --all` Compact Format (2026-04-18)
+
+Redesigned `runs check --all` from a wide 18-column matrix (unreadable in most
+terminals, headers truncated to `…`) to a compact 3-column format:
+Run | Pass | Missing mandatory items. Immediate legibility at any terminal width.
+
+## V26 — Pipeline Check in `evoscientist status` (2026-04-18)
+
+`evoscientist status` now shows a pipeline completeness summary after the artifact
+count line. Shows mandatory pass count and lists any missing mandatory files.
+
+```
+  Pipeline:  9/10 mandatory  1 fail(s): expert-panel-review-revised.md
+```
+
+## V25 — RETROSPECTIVE.md — V1-V24 Full Retrospective (2026-04-18)
+
+New `loop/RETROSPECTIVE.md`: 5 themes, version speed-table, complete run directory
+structure, useful commands reference, and remaining gaps.
+
+## V24 — `evoscientist runs check --all` Cross-Run Compliance Matrix (2026-04-18)
+
+Extended `runs check` with `--all` flag: scans all 26 historical runs, shows
+a compliance matrix with ✓/✗/· for each of 16 deliverables. Shared
+`_build_checks()` helper used by both single-run and batch modes.
+
+## V23 — `evoscientist runs check` Pipeline Completeness Checker (2026-04-18)
+
+New `evoscientist runs check <run>` command: 16-point pipeline checklist covering
+Phase 1 through Phase 5. Smart re-review detection (mandatory only if REVISE
+verdicts exist in expert-panel-review.md). Shows ✓/✗/– with mandatory/optional
+distinction.
+
 ## V22 — `evoscientist status` + CHANGELOG update (2026-04-18)
 
 New `evoscientist status` top-level command: quick dashboard of the most recently
