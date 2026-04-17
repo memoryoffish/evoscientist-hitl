@@ -598,6 +598,99 @@ def serve(
 
 
 # =============================================================================
+# Status command (quick dashboard)
+# =============================================================================
+
+
+@app.command()
+def status(
+    run: str | None = typer.Argument(None, help="Run name (default: most recently modified run)"),
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    log_lines: int = typer.Option(8, "--lines", "-n", help="Number of log tail lines to show"),
+):
+    """Quick dashboard for the most recently active run.
+
+    Without a run name, shows the most recently modified run.
+
+    Examples:
+      evoscientist status
+      evoscientist status kv-cache-v2
+    """
+    from ..tools.run_inspector import _read_run_status_json
+
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        return
+
+    if run:
+        run_dir = runs_dir / run
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run}[/red]")
+            raise typer.Exit(1)
+    else:
+        # Find most recently modified run
+        run_dirs = [d for d in runs_dir.iterdir() if d.is_dir()]
+        if not run_dirs:
+            console.print("[yellow]No runs found.[/yellow]")
+            return
+        run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
+
+    status_json = _read_run_status_json(run_dir)
+    run_status = status_json.get("run_status", "unknown")
+    current_phase = status_json.get("current_phase", "")
+    started_at = status_json.get("started_at", "")
+    ended_at = status_json.get("ended_at", "")
+    pid = status_json.get("pid", "")
+
+    _STATUS_STYLE = {
+        "running": "bold green",
+        "completed": "bold cyan",
+        "failed": "bold red",
+        "crashed": "bold red",
+    }
+    status_style = _STATUS_STYLE.get(run_status, "dim")
+
+    # Artifact count
+    arts_dir = run_dir / "artifacts"
+    artifact_count = sum(1 for p in arts_dir.rglob("*") if p.is_file()) if arts_dir.exists() else 0
+
+    console.print()
+    console.print(f"[bold]{run_dir.name}[/bold]  [{status_style}]{run_status.upper()}[/{status_style}]")
+    if current_phase:
+        console.print(f"  Phase:     {current_phase}")
+    if started_at:
+        console.print(f"  Started:   {started_at}")
+    if ended_at:
+        console.print(f"  Ended:     {ended_at}")
+    if pid and run_status == "running":
+        console.print(f"  PID:       {pid}")
+    console.print(f"  Artifacts: {artifact_count} files  ({_format_size(_run_size(run_dir))})")
+
+    # Supervisor note
+    note_file = run_dir / "supervisor-note.md"
+    if note_file.exists():
+        note_text = note_file.read_text(encoding="utf-8", errors="replace").strip()
+        if note_text:
+            console.print(f"\n[yellow bold]Supervisor note:[/yellow bold]")
+            for line in note_text.splitlines()[:4]:
+                console.print(f"  {line}")
+            if len(note_text.splitlines()) > 4:
+                console.print(f"  [dim]... (+{len(note_text.splitlines()) - 4} more lines)[/dim]")
+
+    # Log tail
+    log_file = run_dir / "log.txt"
+    if log_file.exists():
+        lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()
+        tail = lines[-log_lines:] if len(lines) >= log_lines else lines
+        if tail:
+            console.print(f"\n[dim]── log tail ({log_file.name}) ──[/dim]")
+            for line in tail:
+                console.print(f"[dim]{line}[/dim]")
+    console.print()
+
+
+# =============================================================================
 # Supervise command
 # =============================================================================
 

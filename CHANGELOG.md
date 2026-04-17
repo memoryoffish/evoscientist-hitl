@@ -4,6 +4,66 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V22 — `evoscientist status` + CHANGELOG update (2026-04-18)
+
+New `evoscientist status` top-level command: quick dashboard of the most recently
+modified run (status, phase, artifact count, size, log tail). No subcommand needed.
+
+```bash
+evoscientist status          # latest run dashboard
+evoscientist status kv-v2   # specific run
+```
+
+## V21 — Expert Panel Re-Review Enforcement (2026-04-18)
+
+SKILL.md Phase 3.5 step 5 now has an ASCII border warning box + checklist to make
+the mandatory re-review step impossible to overlook. `prompts.py` adds inline
+RE-REVIEW MANDATORY reminder at Phase 3.5 description.
+
+## V20 — Expert Panel Re-Review Compliance Checker (2026-04-18)
+
+`evoscientist runs stats` now includes a "Re-Review" column: `✓` if re-review file
+exists for REVISE verdicts, `✗` if missing (compliance violation). Compliance
+summary at bottom. Detected 5/5 historical runs missing mandatory re-review.
+
+## V19 — `evoscientist runs open` (2026-04-18)
+
+Open a run directory in the system file manager (Finder on macOS, xdg-open on Linux).
+`--artifacts` flag opens the artifacts/ subdirectory directly.
+Improved `runs --help` to list all 8 subcommands.
+
+```bash
+evoscientist runs open kv-cache-v2
+evoscientist runs open kv-cache-v2 --artifacts
+```
+
+## V18 — `evoscientist runs critic` (2026-04-18)
+
+Parse critic-N.md files and show critic score evolution across Phase 3 iterations.
+Handles two score formats (integer and decimal). Shows avg score, PASS/REVISE/FAIL
+distribution, kill rate per round, and overall score trend.
+
+```bash
+evoscientist runs critic loop-p2-r3
+```
+
+## V17 — `evoscientist runs stats` (2026-04-18)
+
+Parse expert-panel-review.md across all runs. Shows PASS/REVISE/REJECT counts,
+Expert B% (Theory concern rate), Expert D% (Prior Art concern rate) per run.
+Handles two expert panel formats (summary table and per-method headers).
+
+```bash
+evoscientist runs stats          # cross-run table
+evoscientist runs stats kv-v2   # single run detail
+```
+
+## V14-V16 — Docs, Validation, CHANGELOG (2026-04-18)
+
+- V14: End-to-end integration validation of V8-V13 features
+- V15: `docs/new/usage-guide.md` Sections 10-11 — supervisor/monitoring commands
+- V16: Fixed `--watch` help text, initial CHANGELOG.md
+
 ## V13 — `evoscientist runs diff` (2026-04-18)
 
 Compare two research runs: metadata table, artifact file diff, and unified summary text diff.
