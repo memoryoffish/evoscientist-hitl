@@ -1431,6 +1431,19 @@ def runs_stats(
             n = stats[key]
             expert_table.add_row(label, str(n), f"{100*n//total if total else 0}%")
         console.print(expert_table)
+
+        # Compliance check: if any REVISE verdicts, re-review file should exist
+        if stats["revise"] > 0:
+            arts = run_dir / "artifacts"
+            re_review_files = list(arts.rglob("expert-panel-review-revised.md")) if arts.exists() else []
+            if re_review_files:
+                console.print(f"[green]✓ Re-review file found:[/green] {re_review_files[0].name}")
+            else:
+                console.print(
+                    f"[red bold]⚠ COMPLIANCE FAIL:[/red bold] "
+                    f"{stats['revise']} REVISE verdict(s) but no expert-panel-review-revised.md found. "
+                    f"The mandatory re-review step (SKILL.md §3.5) was skipped."
+                )
         return
 
     # --- Cross-run summary ---
@@ -1452,7 +1465,12 @@ def runs_stats(
         stats = _parse_expert_panel(text)
         if stats["total"] == 0:
             continue
-        rows.append((run_dir.name, stats, status_json.get("run_status", "unknown")))
+        # Compliance check: REVISE verdicts should have a re-review file
+        has_re_review = False
+        arts_dir = run_dir / "artifacts"
+        if arts_dir.exists():
+            has_re_review = any(arts_dir.rglob("expert-panel-review-revised.md"))
+        rows.append((run_dir.name, stats, status_json.get("run_status", "unknown"), has_re_review))
 
     if not rows:
         console.print("[yellow]No runs with expert panel data found.[/yellow]")
@@ -1466,12 +1484,17 @@ def runs_stats(
     table.add_column("REJECT", justify="right")
     table.add_column("B%", justify="right", header_style="yellow", style="yellow")
     table.add_column("D%", justify="right", header_style="magenta", style="magenta")
+    table.add_column("Re-Review", justify="center")
 
-    for run_name, stats, status in rows:
+    for run_name, stats, status, has_re_review in rows:
         total = stats["total"]
         b_pct = f"{100*stats['concern_b']//total}%" if total else "—"
         d_pct = f"{100*stats['concern_d']//total}%" if total else "—"
         reject_style = "red" if stats["reject"] > 0 else ""
+        if stats["revise"] > 0:
+            re_review_str = "[green]✓[/green]" if has_re_review else "[red]✗[/red]"
+        else:
+            re_review_str = "[dim]n/a[/dim]"
         table.add_row(
             run_name,
             str(total),
@@ -1480,11 +1503,21 @@ def runs_stats(
             f"[{reject_style}]{stats['reject']}[/{reject_style}]" if reject_style else str(stats["reject"]),
             b_pct,
             d_pct,
+            re_review_str,
         )
 
     console.print()
     console.print(table)
-    console.print("[dim]B% = Expert B (Theory) concern rate  |  D% = Expert D (Prior Art) concern rate[/dim]\n")
+    console.print(
+        "[dim]B% = Expert B (Theory) concern rate  |  D% = Expert D (Prior Art) concern rate  |  "
+        "Re-Review = mandatory re-review step completed[/dim]\n"
+    )
+    # Compliance warning
+    compliance_fails = [(n, s["revise"]) for n, s, _, has_re in rows if s["revise"] > 0 and not has_re]
+    if compliance_fails:
+        console.print(f"[red bold]⚠ {len(compliance_fails)} run(s) missing mandatory re-review:[/red bold]")
+        for n, rv in compliance_fails:
+            console.print(f"  [red]{n}[/red]: {rv} REVISE verdict(s) with no expert-panel-review-revised.md")
 
 
 # =============================================================================
