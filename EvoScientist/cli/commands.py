@@ -1,10 +1,11 @@
 """Typer command registrations — onboard, config, mcp, main callback."""
 
+import json
 import logging
 import os
 import queue
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from importlib.metadata import version as _pkg_version
 from pathlib import Path
 from typing import Annotated, Any
@@ -2385,6 +2386,225 @@ def runs_log(
             console.print(f"[dim]{line}[/dim]")
 
     console.print("[dim]" + "─" * 60 + "[/dim]\n")
+
+
+@runs_app.command("watch")
+def runs_watch(
+    run: Annotated[str | None, typer.Argument(help="Run name (default: most recent running run)")] = None,
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
+    interval: Annotated[float, typer.Option("--interval", "-i", help="Refresh interval in seconds")] = 3.0,
+    tail: Annotated[int, typer.Option("--tail", "-n", help="Lines of log tail to show")] = 15,
+):
+    """Live dashboard for a running research session — refresh every N seconds.
+
+    \b
+    Shows on one screen:
+      - Current phase + phase_updated_at age
+      - All artifacts with age (newest first)
+      - Last N lines of log.txt
+      - Any supervisor-note.md entries
+      - Heartbeat status (stuck detection)
+
+    No LLM roundtrip — pure filesystem polling. Cheaper and faster than
+    asking supervisor-agent every time. Use this in a second terminal
+    while a run is in progress.
+
+    \b
+    Examples:
+      evoscientist runs watch                      # most recent running run
+      evoscientist runs watch kv-routing-v1        # specific run
+      evoscientist runs watch --interval 1 -n 30   # fast refresh, more log
+    """
+    import time as _t
+    from datetime import datetime as _dt
+
+    runs_dir = _get_runs_dir(workdir)
+    if run:
+        run_dir = runs_dir / run
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run}[/red]")
+            raise typer.Exit(1)
+    else:
+        # Prefer runs that look active (status=running or newest .run-status.json)
+        candidates = [d for d in runs_dir.iterdir() if d.is_dir()]
+        if not candidates:
+            console.print("[yellow]No runs found.[/yellow]")
+            raise typer.Exit(1)
+
+        def _activity_score(d: Path) -> float:
+            status_p = d / ".run-status.json"
+            if status_p.exists():
+                try:
+                    data = json.loads(status_p.read_text(encoding="utf-8"))
+                    if data.get("status") == "running":
+                        return 1e10  # running > anything else
+                except Exception:
+                    pass
+            return d.stat().st_mtime
+
+        run_dir = max(candidates, key=_activity_score)
+
+    run_name = run_dir.name
+
+    def _render() -> None:
+        console.clear()
+        now = _dt.now(UTC)
+
+        # Load run status
+        status_p = run_dir / ".run-status.json"
+        status_data = {}
+        if status_p.exists():
+            try:
+                status_data = json.loads(status_p.read_text(encoding="utf-8"))
+            except Exception:
+                pass
+
+        status_val = status_data.get("status", "unknown")
+        phase = status_data.get("current_phase", "—")
+        phase_updated = status_data.get("phase_updated_at", "")
+        last_heartbeat = status_data.get("last_heartbeat", "")
+        started = status_data.get("started_at", "")
+        ended = status_data.get("ended_at", "")
+
+        status_color = {
+            "running": "green",
+            "completed": "cyan",
+            "crashed": "red",
+            "failed": "red",
+            "unknown": "yellow",
+        }.get(status_val, "white")
+
+        # Heartbeat freshness
+        hb_age_str = ""
+        hb_warn = ""
+        if last_heartbeat:
+            try:
+                hb_dt = _dt.strptime(last_heartbeat, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+                age_s = int((now - hb_dt).total_seconds())
+                if age_s < 60:
+                    hb_age_str = f"{age_s}s ago"
+                elif age_s < 3600:
+                    hb_age_str = f"{age_s // 60}m ago"
+                else:
+                    hb_age_str = f"{age_s // 3600}h ago"
+                if status_val == "running" and age_s > 900:
+                    hb_warn = f" [red]⚠ stuck for {hb_age_str}[/red]"
+            except Exception:
+                pass
+
+        # ── Header ───────────────────────────────────────────────────
+        console.print(
+            f"[bold cyan]{run_name}[/bold cyan]  "
+            f"[{status_color}]● {status_val}[/{status_color}]  "
+            f"[bold]{phase}[/bold]"
+            f"{hb_warn}"
+        )
+        meta_bits = []
+        if started:
+            meta_bits.append(f"started {started}")
+        if ended:
+            meta_bits.append(f"ended {ended}")
+        if phase_updated:
+            meta_bits.append(f"phase updated {phase_updated}")
+        if hb_age_str:
+            meta_bits.append(f"heartbeat {hb_age_str}")
+        if meta_bits:
+            console.print(f"[dim]{'  •  '.join(meta_bits)}[/dim]")
+        console.print(f"[dim]refresh every {interval}s  —  Ctrl+C to stop[/dim]")
+        console.print("[dim]" + "─" * 72 + "[/dim]")
+
+        # ── Artifacts (top 10 newest) ─────────────────────────────────
+        arts_dir = run_dir / "artifacts"
+        if arts_dir.exists():
+            files: list[tuple[Path, float]] = []
+            for root, _, fnames in os.walk(arts_dir):
+                for f in fnames:
+                    p = Path(root) / f
+                    try:
+                        files.append((p, p.stat().st_mtime))
+                    except OSError:
+                        continue
+            files.sort(key=lambda x: x[1], reverse=True)
+            console.print(f"[bold]Artifacts[/bold] [dim]({len(files)} total, newest first)[/dim]")
+            for p, mt in files[:10]:
+                rel = p.relative_to(arts_dir)
+                age = int(now.timestamp() - mt)
+                if age < 60:
+                    age_s = f"{age}s ago"
+                elif age < 3600:
+                    age_s = f"{age // 60}m ago"
+                elif age < 86400:
+                    age_s = f"{age // 3600}h ago"
+                else:
+                    age_s = f"{age // 86400}d ago"
+                size = p.stat().st_size
+                size_s = f"{size}B" if size < 1024 else (
+                    f"{size / 1024:.1f}KB" if size < 1024**2 else f"{size / 1024**2:.1f}MB"
+                )
+                console.print(f"  [green]{age_s:>8}[/green]  [dim]{size_s:>7}[/dim]  {rel}")
+            if len(files) > 10:
+                console.print(f"  [dim]... +{len(files) - 10} older[/dim]")
+        else:
+            console.print("[dim]No artifacts yet.[/dim]")
+
+        # ── Supervisor notes ─────────────────────────────────────────
+        note_p = run_dir / "supervisor-note.md"
+        if note_p.exists():
+            note_text = note_p.read_text(encoding="utf-8", errors="replace")
+            # Only count timestamped `## Supervisor Note — …` sections
+            note_sections = [
+                s for s in re.split(r"^## ", note_text, flags=re.MULTILINE)
+                if s.strip().startswith("Supervisor Note")
+            ]
+            if note_sections:
+                console.print()
+                console.print(f"[bold]Supervisor Notes[/bold] [dim]({len(note_sections)} section(s))[/dim]")
+                for sec in note_sections[-3:]:
+                    hdr = sec.split("\n", 1)[0].strip()[:60]
+                    body = sec.split("\n", 1)[1].strip() if "\n" in sec else ""
+                    body_first = body.split("\n", 1)[0][:80] if body else ""
+                    console.print(f"  [magenta]## {hdr}[/magenta]")
+                    if body_first:
+                        console.print(f"     [dim]{body_first}[/dim]")
+
+        # ── Log tail ─────────────────────────────────────────────────
+        log_p = run_dir / "log.txt"
+        if log_p.exists():
+            try:
+                lines = log_p.read_text(encoding="utf-8", errors="replace").splitlines()
+            except Exception:
+                lines = []
+            if lines:
+                console.print()
+                console.print(f"[bold]log.txt[/bold] [dim](last {min(tail, len(lines))} of {len(lines)} lines)[/dim]")
+                console.print("[dim]" + "─" * 72 + "[/dim]")
+                for line in lines[-tail:]:
+                    style = "dim"
+                    if re.search(r"phase\s+\d", line, re.IGNORECASE):
+                        style = "cyan"
+                    elif re.search(r"\b(error|failed|exception|crash)\b", line, re.IGNORECASE):
+                        style = "red"
+                    elif re.search(r"\b(pass|✓|completed)\b", line, re.IGNORECASE):
+                        style = "green"
+                    console.print(f"[{style}]{line[:170]}[/{style}]")
+
+    try:
+        while True:
+            _render()
+            _t.sleep(interval)
+            # Exit gracefully if the run has finished
+            status_p = run_dir / ".run-status.json"
+            if status_p.exists():
+                try:
+                    data = json.loads(status_p.read_text(encoding="utf-8"))
+                    if data.get("status") in ("completed", "failed", "crashed"):
+                        _render()  # final refresh
+                        console.print(f"\n[cyan]Run finished with status: {data.get('status')}[/cyan]")
+                        break
+                except Exception:
+                    pass
+    except KeyboardInterrupt:
+        console.print("\n[dim]watch stopped[/dim]")
 
 
 @runs_app.command("stats")
