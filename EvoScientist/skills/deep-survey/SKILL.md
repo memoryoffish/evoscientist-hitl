@@ -563,6 +563,23 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
 
 ## Phase 3: Critic Loop (2-5 iterations, MUST NOT rubber-stamp at max) ⭐ THE CORE
 
+╔══════════════════════════════════════════════════════════════════════╗
+║  ⛔ PHASE 3 GATE — PRE-TRIAGE BEFORE FIRST CRITIC ITERATION        ║
+║                                                                      ║
+║  STEP 1: Count all method sketches from Phase 2.5 questions.md     ║
+║  STEP 2: Subtract any Prior Art Vicinity drops (DROPPED sketches)  ║
+║  STEP 3:                                                             ║
+║    IF remaining ideas > 8:                                          ║
+║      → Rank ALL by: mechanism_specificity × insight × feasibility  ║
+║      → Keep top 8 only (or fewer if some are clearly weak)        ║
+║      → Kill the rest: log to killed-ideas.md ## Pre-Triage Kills  ║
+║      → ONLY THEN begin iteration 1                                  ║
+║    IF ideas ≤ 8: proceed to iteration 1 directly                   ║
+║                                                                      ║
+║  Skipping pre-triage = method flooding = diluted expert panel       ║
+║  (detectable via runs funnel and runs stats)                        ║
+╚══════════════════════════════════════════════════════════════════════╝
+
 **THIS IS THE MOST IMPORTANT PHASE.** The critic-agent evaluates what
 research-agent produced and sends it back with specific demands.
 

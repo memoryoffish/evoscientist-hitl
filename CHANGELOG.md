@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V96 — CHANGELOG/RETROSPECTIVE to V95 (2026-04-18)
+
+CHANGELOG updated with V95-V96. RETROSPECTIVE updated to V96.
+
+## V95 — Phase 3 entry GATE box: pre-triage enforcement (2026-04-18)
+
+SKILL.md Phase 3 now starts with a prominent ASCII GATE box (same visual pattern as V65
+Phase 4 gate) requiring orchestrator to count Phase 2.5 ideas, subtract Prior Art drops,
+and cut to ≤8 before iteration 1. Logs pre-triage cuts to killed-ideas.md. Completes
+the V58 pre-triage enforcement that was previously a buried text rule.
+
 ## V94 — CHANGELOG/RETROSPECTIVE to V93 (2026-04-18)
 
 CHANGELOG updated with V93-V94. RETROSPECTIVE updated to V94.
