@@ -4,6 +4,18 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V92 — CHANGELOG/RETROSPECTIVE to V91 (2026-04-18)
+
+CHANGELOG updated with V91-V92. RETROSPECTIVE updated to V92.
+
+## V91 — `runs funnel`: idea lifecycle funnel (2026-04-18)
+
+New command `evoscientist runs funnel <run>` — ASCII bar chart of idea attrition from
+Phase 2.5 sketches through expert panel final PASS. Pulls data from questions.md,
+killed-ideas.md, crystallized-methods.md, and expert-panel-review.md. Shows Prior Art
+pre-filter rate (V89) in green if ≥30% target met; for pre-V89 runs, notes that DROP
+annotations require a new run.
+
 ## V90 — CHANGELOG/RETROSPECTIVE to V89 (2026-04-18)
 
 CHANGELOG updated with V89-V90. RETROSPECTIVE updated to V90.

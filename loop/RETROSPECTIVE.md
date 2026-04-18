@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V90, loop continues)
+**Status:** Active (V92, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -113,6 +113,7 @@ Extract insight from completed runs without re-running them.
 | `runs prep-note` (V67 upgrade) | V67 | Now includes specific method names (up to 30) explicitly off-limits; upgrades dedup from category-level to method-name-level |
 | `runs prep-note` (V79 upgrade) | V79 | New "Quality Feedback" section: best/worst historical run with PASS%+critic avg, success-pattern threshold; closes analytics→agent feedback loop |
 | `runs grade` | V69 | Letter grade (A+ to F) for completed runs: 40% panel PASS rate + 30% critic avg + 20% artifacts + 10% re-review compliance |
+| `runs funnel` | V91 | Idea lifecycle funnel: ASCII bar chart from Phase 2.5 sketches → kills by stage → final PASS; shows V89 Prior Art pre-filter rate |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
@@ -185,6 +186,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V86 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V85 |
 | V88 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V87 |
 | V90 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V89 |
+| V92 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V91 |
 
 ---
 

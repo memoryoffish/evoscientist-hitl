@@ -4082,6 +4082,148 @@ def runs_grade(
     console.print()
 
 
+@runs_app.command("funnel")
+def runs_funnel(
+    run_name: Annotated[str | None, typer.Argument(help="Run name (default: most recent run)")] = None,
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+):
+    """Idea lifecycle funnel: attrition from Phase 2.5 sketches to final survivors.
+
+    \b
+    Shows how many ideas were generated vs killed at each pipeline stage:
+      Phase 2.5 sketches → Prior Art drops → Phase 3 entry
+      → Crystallizer kills → Critic kills → Expert Panel rejects
+      → Final survivors
+
+    \b
+    Example:
+      evoscientist runs funnel kv-routing-v1
+    """
+    import re as _re
+
+    runs_root = _get_runs_dir(workdir)
+    if run_name:
+        run_dir = runs_root / run_name
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run_name}[/red]")
+            raise typer.Exit(1)
+    else:
+        run_dirs = [d for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir()]
+        if not run_dirs:
+            console.print("[yellow]No runs found.[/yellow]")
+            raise typer.Exit(1)
+        run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
+
+    art_dir = run_dir / "artifacts"
+    if not art_dir.is_dir():
+        console.print(f"[red]No artifacts directory in {run_dir.name}[/red]")
+        raise typer.Exit(1)
+
+    # ── Parse questions.md: Phase 2.5 sketches + Prior Art drops ──────────
+    q_files = list(art_dir.rglob("questions.md"))
+    total_sketches = 0
+    prior_art_drops = 0
+    for qf in q_files:
+        txt = qf.read_text(errors="replace")
+        # Count method sketches — each Q with a Method sketch line
+        total_sketches += len(_re.findall(r"\*\*Method sketch", txt))
+        # Count V89+ Prior Art Vicinity drops (explicit DROP in vicinity block)
+        prior_art_drops += len(_re.findall(r"(?i)\*\*.*DROP.*the sketch|Prior Art Vicinity.*\n.*DROP", txt))
+
+    # ── Parse crystallized-methods.md: Phase 3 entry + crystallizer kills ─
+    cm_files = list(art_dir.rglob("crystallized-methods.md"))
+    phase3_survivors = 0
+    cryst_kills = 0
+    for cm in cm_files:
+        txt = cm.read_text(errors="replace")
+        phase3_survivors += len(_re.findall(r"^###\s+Method\s+\d+", txt, _re.MULTILINE))
+        cryst_kills += txt.count("❌")
+
+    # ── Parse killed-ideas.md: kills by stage ─────────────────────────────
+    ki_files = list(art_dir.rglob("killed-ideas.md"))
+    cryst_kill_log = 0
+    critic_kill_log = 0
+    panel_kill_log = 0
+    for ki in ki_files:
+        txt = ki.read_text(errors="replace")
+        sections = _re.split(r"^## ", txt, flags=_re.MULTILINE)
+        for sec in sections:
+            header = sec.split("\n", 1)[0].lower()
+            count = len(_re.findall(r"^### ", sec, _re.MULTILINE))
+            if "crystallizer" in header:
+                cryst_kill_log += count
+            elif "critic" in header:
+                critic_kill_log += count
+            elif "expert" in header or "panel" in header:
+                panel_kill_log += count
+
+    # ── Parse expert-panel-review.md ──────────────────────────────────────
+    ep_files = list(art_dir.rglob("expert-panel-review.md"))
+    ep_pass = ep_revise = ep_reject = 0
+    for ep in ep_files:
+        vd = _parse_expert_panel(ep.read_text(errors="replace"))
+        ep_pass += vd.get("pass_", 0)
+        ep_revise += vd.get("revise", 0)
+        ep_reject += vd.get("reject", 0)
+    ep_total = ep_pass + ep_revise + ep_reject
+
+    # ── Derive funnel counts ───────────────────────────────────────────────
+    # Use killed-ideas.md as ground truth for kill counts if available
+    cryst_k = cryst_kill_log or cryst_kills
+    critic_k = critic_kill_log
+    panel_k = panel_kill_log or ep_reject
+    # Phase 3 entry = survivors + all phase-3 kills
+    phase3_entry = phase3_survivors + cryst_k + critic_k
+    final_pass = ep_pass
+
+    # ── Render funnel ──────────────────────────────────────────────────────
+    console.print()
+    console.print(f"[bold]Idea Lifecycle Funnel[/bold]  [dim]{run_dir.name}[/dim]\n")
+
+    def bar(n: int, total: int, width: int = 30) -> str:
+        if total == 0:
+            return "░" * width
+        filled = round(n / total * width)
+        return "█" * filled + "░" * (width - filled)
+
+    max_n = total_sketches or phase3_entry or 1
+
+    def row(label: str, n: int, style: str = "white", note: str = "") -> None:
+        pct = f"{n/max_n*100:.0f}%" if max_n else "—"
+        b = bar(n, max_n)
+        note_s = f"  [dim]{note}[/dim]" if note else ""
+        console.print(f"  [{style}]{label:<28}[/{style}] {b}  [bold]{n:>3}[/bold]  [dim]{pct:>4}[/dim]{note_s}")
+
+    row("Phase 2.5 sketches", total_sketches, "cyan")
+    if prior_art_drops > 0:
+        row("  Prior Art drops (V89)", prior_art_drops, "yellow", "killed before Phase 3")
+    phase3_in = total_sketches - prior_art_drops if total_sketches else phase3_entry
+    row("Phase 3 entry", phase3_in if total_sketches else phase3_entry, "cyan")
+    if cryst_k:
+        row("  Crystallizer kills", cryst_k, "red", "low novelty / trivial extension")
+    if critic_k:
+        row("  Critic kills", critic_k, "red", "failed to reach PASS score")
+    row("Phase 3 survivors", phase3_survivors, "green")
+    if ep_total > 0:
+        if panel_k:
+            row("  Expert Panel rejects", panel_k, "red", "Expert A-D rejection")
+        if ep_revise > 0:
+            row("  Expert Panel REVISE", ep_revise, "yellow", "needs re-review")
+        row("Final PASS", final_pass, "bold green")
+
+    console.print()
+    if total_sketches > 0 and phase3_survivors > 0:
+        overall_rate = phase3_survivors / total_sketches * 100
+        console.print(f"  [dim]Overall survival rate: {phase3_survivors}/{total_sketches} = {overall_rate:.0f}%[/dim]")
+    if total_sketches > 0 and prior_art_drops > 0:
+        pa_rate = prior_art_drops / total_sketches * 100
+        target_color = "green" if pa_rate >= 30 else "yellow"
+        console.print(f"  [dim]Prior Art pre-filter (V89): [{target_color}]{prior_art_drops}/{total_sketches} = {pa_rate:.0f}%[/{target_color}]  (target ≥30%)[/dim]")
+    elif total_sketches > 0:
+        console.print(f"  [dim]Prior Art pre-filter: no DROP annotations found (V89 data requires a new run)[/dim]")
+    console.print()
+
+
 def _build_dashboard_renderables(runs_root: Path, top: int) -> tuple[list[object], str]:
     """Build all dashboard renderables.  Returns (renderables_list, timestamp_str)."""
     from rich.console import Group
