@@ -4,6 +4,16 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V82 — CHANGELOG/RETROSPECTIVE to V81 (2026-04-18)
+
+CHANGELOG updated with V81-V82. RETROSPECTIVE updated to V82.
+
+## V81 — `runs stats` crystallizer kill rate (2026-04-18)
+
+`runs stats <run>` now shows crystallizer kill rate: counts ✅/🔄 (survived) and ❌ (killed)
+markers in crystallized-methods.md and shows the kill rate vs the ≥30% target (green if met,
+yellow if below). Verifies that the Phase 3 crystallizer enforcement is actually working.
+
 ## V80 — CHANGELOG/RETROSPECTIVE to V79 (2026-04-18)
 
 CHANGELOG updated with V79-V80. RETROSPECTIVE updated to V80.

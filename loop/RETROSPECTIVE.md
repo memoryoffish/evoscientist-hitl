@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V80, loop continues)
+**Status:** Active (V82, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -82,6 +82,7 @@ Extract insight from completed runs without re-running them.
 | Command | Version | Function |
 |---------|---------|----------|
 | `runs stats` | V17 | Expert panel verdict statistics (PASS/REVISE/REJECT, B%/D% concern rates) |
+| `runs stats <run>` (V81 upgrade) | V81 | Crystallizer kill rate: counts ✅/❌ markers in crystallized-methods.md, green if ≥30% target met |
 | `runs stats --all` | V17 | Cross-run table |
 | `runs critic` | V18 | Critic score evolution across Phase 3 iterations |
 | `runs check <run>` | V23 | Per-phase deliverable checklist (16 checks across Phases 1-5) |
@@ -175,6 +176,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V76 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V75 |
 | V78 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V77 |
 | V80 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V79 |
+| V82 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V81 |
 
 ---
 

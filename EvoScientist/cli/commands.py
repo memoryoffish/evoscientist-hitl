@@ -2267,6 +2267,25 @@ def runs_stats(
         critic_files = list(arts.rglob("critic-reviews/critic-*.md")) if arts.exists() else []
         if critic_files:
             console.print(f"\n  Critic rounds: [bold]{len(critic_files)}[/bold]  ({', '.join(sorted(f.name for f in critic_files))})")
+
+        # Crystallizer kill rate
+        import re as _re2
+        _CM_PAT = _re2.compile(r"###\s+(✅|🔄|❌)")
+        survived = killed = 0
+        if arts.exists():
+            for cm in arts.rglob("crystallized-methods.md"):
+                for line in cm.read_text(errors="replace").splitlines():
+                    m = _CM_PAT.match(line)
+                    if m:
+                        if m.group(1) in ("✅", "🔄"):
+                            survived += 1
+                        else:
+                            killed += 1
+        if survived + killed > 0:
+            kill_rate = int(killed / (survived + killed) * 100)
+            color = "green" if kill_rate >= 30 else "yellow"
+            console.print(f"  Crystallizer kill rate: [{color}]{kill_rate}%[/{color}]  "
+                          f"[dim]({killed} killed / {survived + killed} total — target ≥30%)[/dim]")
         return
 
     # --- Cross-run summary ---
