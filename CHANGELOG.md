@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V84 — CHANGELOG/RETROSPECTIVE to V83 (2026-04-18)
+
+CHANGELOG updated with V83-V84. RETROSPECTIVE updated to V84.
+
+## V83 — `runs leaderboard` Grade column + `_score_to_grade` extracted (2026-04-18)
+
+`runs leaderboard` now shows a Grade column (A+ to F, color-coded) computed from
+PASS rate + critic avg + artifact completeness. Eliminates need to run `runs grade --all`
+separately to see letter grades. `_score_to_grade` extracted from `runs_grade` nested
+function to module-level helper, shared by both commands.
+
 ## V82 — CHANGELOG/RETROSPECTIVE to V81 (2026-04-18)
 
 CHANGELOG updated with V81-V82. RETROSPECTIVE updated to V82.

@@ -2978,8 +2978,8 @@ def runs_leaderboard(
         console.print("[yellow]No runs/ directory found.[/yellow]")
         raise typer.Exit(1)
 
-    rows: list[tuple[float, str, float, int, int, int, int, float]] = []
-    # (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct)
+    rows: list[tuple[float, str, float, int, int, int, int, float, float]] = []
+    # (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct, grade_score)
 
     for run_dir in sorted(d for d in runs_dir.iterdir() if d.is_dir()):
         arts = run_dir / "artifacts"
@@ -3028,7 +3028,18 @@ def runs_leaderboard(
         score += min(artifact_count / 20.0, 1.0)
 
         pass_pct = (n_pass * 100.0 / (n_pass + n_revise + n_reject)) if (n_pass + n_revise + n_reject) > 0 else 0.0
-        rows.append((score, run_dir.name, critic_avg, n_pass, n_revise, n_reject, artifact_count, pass_pct))
+        # Grade score (same formula as runs_grade, 0-100 scale)
+        ep_total = n_pass + n_revise + n_reject
+        ep_score = pass_pct if ep_total > 0 else 0.0
+        _MANDATORY_FILES = ["landscape.md", "deep-analysis.md", "questions.md",
+                            "crystallized-methods.md", "expert-panel-review.md",
+                            "summary.md", "report.md", "summary-plain.md", "gap-map.md"]
+        topic_dirs_lb = [d for d in arts.iterdir() if d.is_dir()] if arts.exists() else []
+        topic_dir_lb = max(topic_dirs_lb, key=lambda d: d.stat().st_mtime) if topic_dirs_lb else None
+        art_present = sum(1 for f in _MANDATORY_FILES if topic_dir_lb and (topic_dir_lb / f).exists()) if topic_dir_lb else 0
+        artifact_score = (art_present / len(_MANDATORY_FILES)) * 100
+        grade_composite = ep_score * 0.40 + critic_avg * 10 * 0.30 + artifact_score * 0.20
+        rows.append((score, run_dir.name, critic_avg, n_pass, n_revise, n_reject, artifact_count, pass_pct, grade_composite))
 
     if not rows:
         console.print("[yellow]No runs with artifacts found.[/yellow]")
@@ -3044,6 +3055,7 @@ def runs_leaderboard(
     tbl = Table(show_header=True, header_style="bold cyan", box=None)
     tbl.add_column("#", justify="right", width=3)
     tbl.add_column("Run", style="bold", no_wrap=True, max_width=28)
+    tbl.add_column("Grade", justify="center", width=6)
     tbl.add_column("Score", justify="right", width=6)
     tbl.add_column("Critic", justify="right", width=6)
     tbl.add_column("PASS", justify="right", width=5)
@@ -3052,13 +3064,24 @@ def runs_leaderboard(
     tbl.add_column("PASS%", justify="right", width=6)
     tbl.add_column("Files", justify="right", width=5)
 
-    for rank, (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct) in enumerate(rows, 1):
+    _GRADE_COLORS = {
+        "A+": "bold green", "A": "green", "A-": "green",
+        "B+": "cyan", "B": "cyan", "B-": "cyan",
+        "C+": "yellow", "C": "yellow", "C-": "yellow",
+        "D": "red", "F": "bold red",
+    }
+
+    for rank, (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct, grade_composite) in enumerate(rows, 1):
         critic_str = f"{critic_avg:.1f}" if critic_avg else "—"
-        pass_str = str(n_pass) if (n_pass + n_revise + n_reject) > 0 else "—"
-        revise_str = str(n_revise) if (n_pass + n_revise + n_reject) > 0 else "—"
-        reject_str = str(n_reject) if (n_pass + n_revise + n_reject) > 0 else "—"
-        pass_pct_str = f"{pass_pct:.0f}%" if (n_pass + n_revise + n_reject) > 0 else "—"
+        ep_total = n_pass + n_revise + n_reject
+        pass_str = str(n_pass) if ep_total > 0 else "—"
+        revise_str = str(n_revise) if ep_total > 0 else "—"
+        reject_str = str(n_reject) if ep_total > 0 else "—"
+        pass_pct_str = f"{pass_pct:.0f}%" if ep_total > 0 else "—"
         score_str = f"{score:.1f}"
+        grade = _score_to_grade(grade_composite) if ep_total > 0 else "—"
+        grade_color = _GRADE_COLORS.get(grade, "dim")
+        grade_str = f"[{grade_color}]{grade}[/{grade_color}]" if grade != "—" else "[dim]—[/dim]"
 
         # Color top 3
         rank_prefix = ""
@@ -3071,10 +3094,26 @@ def runs_leaderboard(
         else:
             rank_prefix = str(rank)
 
-        tbl.add_row(rank_prefix, name, score_str, critic_str, pass_str, revise_str, reject_str, pass_pct_str, str(artifacts))
+        tbl.add_row(rank_prefix, name, grade_str, score_str, critic_str, pass_str, revise_str, reject_str, pass_pct_str, str(artifacts))
 
     console.print(tbl)
-    console.print("\n[dim]Score = 0.5×AvgCritic + 3×PASS − 0.5×REJECT + artifact_bonus[/dim]")
+    console.print("\n[dim]Score = 0.5×AvgCritic + 3×PASS − 0.5×REJECT + artifact_bonus  |  "
+                  "Grade = runs grade calibration (A+ ≥ 78)[/dim]")
+
+
+def _score_to_grade(score: float) -> str:
+    """Convert composite grade score (0-100) to letter grade. Calibrated for research evaluation."""
+    if score >= 78: return "A+"
+    if score >= 74: return "A"
+    if score >= 70: return "A-"
+    if score >= 65: return "B+"
+    if score >= 60: return "B"
+    if score >= 55: return "B-"
+    if score >= 50: return "C+"
+    if score >= 44: return "C"
+    if score >= 37: return "C-"
+    if score >= 28: return "D"
+    return "F"
 
 
 # ---------------------------------------------------------------------------
@@ -3802,20 +3841,6 @@ def runs_grade(
       evoscientist runs grade --all     # grade all runs, sorted by grade
     """
     runs_root = _get_runs_dir(workdir)
-
-    def _score_to_grade(score: float) -> str:
-        # Calibrated for research evaluation where 50% PASS rate is typical
-        if score >= 78: return "A+"
-        if score >= 74: return "A"
-        if score >= 70: return "A-"
-        if score >= 65: return "B+"
-        if score >= 60: return "B"
-        if score >= 55: return "B-"
-        if score >= 50: return "C+"
-        if score >= 44: return "C"
-        if score >= 37: return "C-"
-        if score >= 28: return "D"
-        return "F"
 
     def _grade_run(run_dir: Path) -> dict:
         art_dir = run_dir / "artifacts"

@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V82, loop continues)
+**Status:** Active (V84, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -100,6 +100,7 @@ Extract insight from completed runs without re-running them.
 | `runs similar` — Format C | V46 | Lite Mode crystallized-methods support; 31 methods / 5 runs (was 18/3) |
 | `runs topics` | V48 | Group runs by research area (9 keyword patterns), per-topic PASS stats |
 | `runs leaderboard` | V50 | Composite quality score (critic avg + PASS×3 − REJECT×0.5 + artifact bonus); --sort/--top options |
+| `runs leaderboard` (V83 upgrade) | V83 | Grade column (A+ to F, color-coded); `_score_to_grade` extracted as module-level helper |
 | `runs method-patterns` | V52 | Classify methods by ML approach type (11 categories); critic-round survival rates + ASCII bar |
 | `runs suggest` | V54 | Research portfolio gap recommendations: underexplored topics, rare method categories, cross-run gaps |
 | `runs dashboard` | V56 | Single-screen overview: mini leaderboard + topic distribution + method survival + next-run suggestion |
@@ -177,6 +178,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V78 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V77 |
 | V80 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V79 |
 | V82 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V81 |
+| V84 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V83 |
 
 ---
 
