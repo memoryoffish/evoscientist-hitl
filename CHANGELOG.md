@@ -4,6 +4,21 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V118 — CHANGELOG/RETROSPECTIVE to V117 (2026-04-18)
+
+CHANGELOG updated with V117-V118. RETROSPECTIVE updated to V118.
+
+## V117 — runs reflect: post-run reflection + ideation-memory.md update (2026-04-18)
+
+New `runs reflect [run-name] [--no-write-memory]` command. Reads killed-ideas.md
+(kill counts by stage), crystallized-methods.md (surviving methods), and
+expert-panel-review.md to produce a structured post-run reflection. With
+--write-memory (default), appends a lesson block to memory/ideation-memory.md
+(MEMORY_DIR from paths.py) — the file that planner-agent and code-agent claim
+to read in subagent.yaml but was never automatically populated. Closes the
+pre-injection→execution→post-reflection learning loop. Pure text parsing,
+no LLM required.
+
 ## V116 — CHANGELOG/RETROSPECTIVE to V115 (2026-04-18)
 
 CHANGELOG updated with V115-V116. RETROSPECTIVE updated to V116.

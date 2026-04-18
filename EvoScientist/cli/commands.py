@@ -4217,6 +4217,150 @@ def runs_grade(
     console.print()
 
 
+@runs_app.command("reflect")
+def runs_reflect(
+    run_name: Annotated[str | None, typer.Argument(help="Run name (default: most recent)")] = None,
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
+    write_memory: Annotated[bool, typer.Option("--write-memory/--no-write-memory", help="Append lessons to memory/ideation-memory.md")] = True,
+):
+    """Post-run reflection: extract lessons learned and optionally update ideation memory.
+
+    \b
+    Reads kill logs (killed-ideas.md), expert panel results, and surviving methods.
+    Summarizes: what got killed and why, what survived, pattern insights.
+    With --write-memory (default): appends a lesson block to memory/ideation-memory.md
+    so future agents can benefit from this run's findings.
+
+    \b
+    Example:
+      evoscientist runs reflect kv-routing-v1
+      evoscientist runs reflect --no-write-memory   # print only, don't update memory
+    """
+    from datetime import datetime as _dt
+
+    runs_root = _get_runs_dir(workdir)
+
+    if run_name:
+        run_dir = runs_root / run_name
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run_name}[/red]")
+            raise typer.Exit(1)
+    else:
+        run_dirs = [d for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir()]
+        if not run_dirs:
+            console.print("[yellow]No runs with artifacts found.[/yellow]")
+            raise typer.Exit(1)
+        run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
+
+    run_name = run_dir.name
+    art_dir = run_dir / "artifacts"
+    topic_dirs = [d for d in art_dir.iterdir() if d.is_dir()] if art_dir.exists() else []
+    td = max(topic_dirs, key=lambda d: d.stat().st_mtime) if topic_dirs else None
+
+    console.print(f"\n[bold]Post-Run Reflection:[/bold] {run_name}\n")
+
+    # ── Killed ideas by stage ──────────────────────────────────────────────
+    kill_summary: dict[str, list[str]] = {}
+    ki_path = (td / "killed-ideas.md") if td else None
+    if ki_path and ki_path.exists():
+        ki_text = ki_path.read_text(errors="replace")
+        for sec in re.split(r"^## ", ki_text, flags=re.MULTILINE):
+            hdr = sec.split("\n", 1)[0].strip()
+            if not hdr:
+                continue
+            # Count ideas in this section
+            idea_names = re.findall(r"^\|\s*([^|–-][^|]{3,}?)\s*\|", sec, re.MULTILINE)
+            idea_names = [n.strip() for n in idea_names if not re.match(r"[-—\s]+$", n) and n.strip() not in ("Idea", "Sketch", "Name", "Method")]
+            h3_names = re.findall(r"^### (.+)", sec, re.MULTILINE)
+            names = h3_names or idea_names
+            if names:
+                kill_summary[hdr] = names[:10]
+
+    # ── Surviving methods ──────────────────────────────────────────────────
+    surviving = []
+    if td:
+        cm_path = td / "crystallized-methods.md"
+        if cm_path.exists():
+            surviving = re.findall(r"^###\s+(?:Method\s+\d+|✅[^:]+):\s*(.+)", cm_path.read_text(errors="replace"), re.MULTILINE)
+
+    # ── Expert panel ──────────────────────────────────────────────────────
+    ep_pass = ep_revise = ep_reject = ep_total = 0
+    if td:
+        for ep in td.glob("expert-panel-review*.md"):
+            vd = _parse_expert_panel(ep.read_text(errors="replace"))
+            ep_pass += vd.get("pass_", 0)
+            ep_revise += vd.get("revise", 0)
+            ep_reject += vd.get("reject", 0)
+    ep_total = ep_pass + ep_revise + ep_reject
+
+    # ── Print reflection ───────────────────────────────────────────────────
+    if kill_summary:
+        console.print("[bold cyan]Ideas killed by stage:[/bold cyan]")
+        for stage, ideas in kill_summary.items():
+            console.print(f"  [yellow]{stage}[/yellow] ({len(ideas)} killed)")
+            for idea in ideas[:3]:
+                console.print(f"    – {idea[:80]}")
+            if len(ideas) > 3:
+                console.print(f"    [dim]... +{len(ideas) - 3} more[/dim]")
+    else:
+        console.print("  [dim]No killed-ideas.md found.[/dim]")
+
+    if surviving:
+        console.print(f"\n[bold cyan]Surviving methods ({len(surviving)}):[/bold cyan]")
+        for m in surviving[:5]:
+            console.print(f"  ✓ {m.strip()[:80]}")
+        if len(surviving) > 5:
+            console.print(f"  [dim]... +{len(surviving) - 5} more[/dim]")
+
+    if ep_total > 0:
+        pass_rate = ep_pass / ep_total * 100
+        console.print(f"\n[bold cyan]Expert Panel:[/bold cyan] {ep_pass}/{ep_total} PASS ({pass_rate:.0f}%),  {ep_revise} REVISE,  {ep_reject} REJECT")
+
+    # ── Key pattern insight ─────────────────────────────────────────────────
+    total_killed = sum(len(v) for v in kill_summary.values())
+    dominant_kill_stage = max(kill_summary, key=lambda k: len(kill_summary[k])) if kill_summary else None
+    insight_lines = []
+    if dominant_kill_stage:
+        insight_lines.append(f"Most ideas killed at: {dominant_kill_stage} ({len(kill_summary[dominant_kill_stage])} ideas)")
+    if surviving:
+        insight_lines.append(f"Survivors ({len(surviving)}): {', '.join(m[:30] for m in surviving[:3])}")
+    if ep_total > 0:
+        insight_lines.append(f"Expert Panel pass rate: {ep_pass}/{ep_total} = {ep_pass/ep_total*100:.0f}%")
+
+    # ── Write to ideation-memory.md ────────────────────────────────────────
+    if write_memory and insight_lines:
+        from ..paths import MEMORY_DIR, set_workspace_root as _swr
+        if workdir:
+            _swr(workdir)
+        mem_dir = Path(MEMORY_DIR)
+        mem_dir.mkdir(exist_ok=True)
+        mem_path = mem_dir / "ideation-memory.md"
+        ts = _dt.now().strftime("%Y-%m-%d")
+
+        lesson_block = f"\n## {ts} — {run_name}\n"
+        for line in insight_lines:
+            lesson_block += f"- {line}\n"
+        if kill_summary:
+            dominant_stage_ideas = kill_summary.get(dominant_kill_stage, [])[:3] if dominant_kill_stage else []
+            if dominant_stage_ideas:
+                lesson_block += f"- Killed at {dominant_kill_stage}: {', '.join(str(i)[:40] for i in dominant_stage_ideas)}\n"
+        if surviving:
+            lesson_block += f"- Do explore: {', '.join(m[:40] for m in surviving[:2])}\n"
+        lesson_block += f"- Total killed: {total_killed},  survivors: {len(surviving)},  final PASS: {ep_pass}\n"
+
+        with open(mem_path, "a", encoding="utf-8") as f:
+            f.write(lesson_block)
+
+        console.print(f"\n[green]✓ Lessons appended to:[/green] {mem_path}")
+        console.print(f"  [dim]Future runs (via planner-agent and runs prep-note) will read this.[/dim]")
+    elif write_memory:
+        console.print("\n[dim]Nothing to write to ideation-memory.md (no kill/survive data).[/dim]")
+    else:
+        console.print("\n[dim](--no-write-memory: skipping memory update)[/dim]")
+
+    console.print()
+
+
 @runs_app.command("funnel")
 def runs_funnel(
     run_name: Annotated[str | None, typer.Argument(help="Run name (default: most recent run)")] = None,
