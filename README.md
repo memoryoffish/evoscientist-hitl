@@ -112,6 +112,7 @@ Moving beyond traditional human-in-the-loop systems, EvoScientist adopts a human
 - **⚡ Adaptive Tools** — Per-turn tool selection keeps only relevant tools visible, reducing noise.
 - **✂️ Context Editing** — Dynamic system prompt rewriting based on conversation state.
 - **🔌 MCP & Skills** — Plug in MCP servers or install skills from GitHub on the fly.
+- **🎛️ HITL Supervisor** — Watch running research in real time, detect stuck/crashed sessions, inject guidance mid-run with 3 urgency levels (normal / high / critical → seconds to override).
 
 > [!TIP]
 > Looking for ready-to-use research skills? Check out [**EvoSkills**](https://github.com/EvoScientist/EvoSkills) — powered by [**EvoScientist**](https://github.com/EvoScientist/EvoScientist)'s engine and installable skills, the entire end-to-end research lifecycle is covered out of the box. [**EvoSkills**](https://github.com/EvoScientist/EvoSkills) are also compatible with other CLI coding agents.
@@ -330,6 +331,46 @@ EvoSci -m run                     # isolated per-session workspace
 EvoSci --ui cli                   # classic CLI (lightweight)
 EvoSci serve                      # headless mode — channels only, no interactive prompt
 ```
+
+</details>
+
+<details>
+<summary>🎛️ HITL Supervisor — monitor & intervene in running research</summary>
+
+Start a long research session, then monitor or steer it from another terminal:
+
+```bash
+# Terminal 1 — launch a research run
+evoscientist -m run -n kv-cache-v3 --auto-approve \
+  -p "Survey KV cache compression 2024-2026..."
+
+# Terminal 2 — live dashboard (no LLM cost, ~ms refresh)
+evoscientist runs watch kv-cache-v3
+
+# Terminal 2 — quick status snapshot
+evoscientist runs list                    # all runs: phase, stuck/crashed flags, urgent-note icons
+evoscientist runs check kv-cache-v3       # pipeline completeness
+
+# Terminal 3 — inject guidance mid-run (3 urgency levels)
+python3 -c "
+from EvoScientist.tools.run_inspector import inject_research_note
+inject_research_note.invoke({
+    'run_name': 'kv-cache-v3',
+    'note': 'STOP — use LongBench-E, not LongBench.',
+    'urgency': 'critical',  # 'normal' | 'high' | 'critical'
+})"
+
+# OR via natural-language supervisor-agent dialogue
+evoscientist --auto-approve -p \
+  "Use supervisor-agent to check kv-cache-v3 and inject a HIGH note to skip eviction methods."
+```
+
+**Delivery latency by urgency:**
+- `normal` — next phase boundary (5-30 min), delivered via `report_phase`
+- `high` / `critical` — **next LLM call (seconds)** via `SupervisorNoteMiddleware`
+- `critical` — additionally re-surfaces all pending unread notes
+
+See [docs/new/usage-guide.md §10](docs/new/usage-guide.md) for the full supervisor toolkit (stuck detection, urgency semantics, watch dashboard, CLI vs agent dialogue).
 
 </details>
 

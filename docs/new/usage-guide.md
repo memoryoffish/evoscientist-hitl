@@ -226,75 +226,230 @@ cat artifacts/RESULTS.md     # 结果导航
 
 ---
 
-## 10. 实时监控（Supervisor 功能）
+## 10. 实时监控 + HITL 交互（Supervisor 体系）
 
-V1-V13 新增的监控生态，适用于后台长时间 run。
+V115-V144 迭代完成的 human-in-the-loop 监管回路。目标：在另一个 terminal / 另一次对话里盯着运行中的 research session，看进度、识别卡死、注入 guidance、必要时紧急打断。
 
-### 10.1 查看所有 runs
+三条监控路径按成本和延迟排：
 
-```bash
-evoscientist runs list           # 列出最近 20 个 run（含状态/Phase/大小）
-evoscientist runs list --all     # 列出全部
-```
+| 路径 | 成本 | 延迟 | 适合 |
+|------|------|------|------|
+| `runs watch` | 纯文件 IO | 实时 | 高频刷新、被动盯进度 |
+| `runs list` / `runs check` | 文件一次读取 | 即时 | 快速拉状态 |
+| supervisor-agent 对话 | LLM 调用 | 秒-十秒 | 复杂查询、多步分析、注入 note |
 
-输出示例：
-```
-┃ Run          ┃ Status    ┃ Phase      ┃ Age     ┃ Artifacts ┃ Size   ┃
-│ kv-cache-v2  │ running   │ Phase 3.5  │ 2m ago  │         8 │ 95KB   │
-│ kv-cache-v1  │ completed │ Phase 4.5  │ 3h ago  │        17 │ 325KB  │
-│ kv-cache-v0  │ crashed   │ Phase 2    │ 1d ago  │         3 │ 22KB   │
-```
-
-Status 颜色：**green=running, cyan=completed, red=failed/crashed, dim=unknown（旧 run）**
-
-### 10.2 查看单个 run 状态
+### 10.1 `runs list` — 所有 run 一览
 
 ```bash
-evoscientist supervise kv-cache-v2
+evoscientist runs list              # 最近 20 个
+evoscientist runs list --all        # 全部
 ```
 
-显示：run_status、当前 Phase、最近 artifact 列表、supervisor note（如有）、log 末尾。
-
-### 10.3 实时跟踪
-
-```bash
-evoscientist supervise kv-cache-v2 --watch
+输出：
+```
+┃ Run          ┃ Status           ┃ Phase      ┃ Age     ┃ Artifacts ┃ Size   ┃ Note ┃
+│ kv-cache-v3  │ running          │ Phase 3.5  │ 2m ago  │         8 │ 95KB   │      │
+│ kv-cache-v2  │ running ⚠ stuck  │ Phase 3    │ 22m ago │         5 │ 60KB   │ 🚨   │
+│ kv-cache-v1  │ completed        │ Phase 4.5  │ 3h ago  │        17 │ 325KB  │ 📋   │
+│ kv-cache-v0  │ crashed          │ Phase 2    │ 1d ago  │         3 │ 22KB   │      │
 ```
 
-每 10 秒刷新。当 run 变为 completed/failed/crashed 时自动停止。
+**Status 语义**（V141 复合信号判定）：
+- `running` — status=running 且 15 min 内有文件活动
+- `running ⚠ stuck`（红） — status=running 但 `last_activity_age_s > 900` （默认 15 min）。阈值通过 `EVOSCIENTIST_STUCK_THRESHOLD` env var 覆盖
+- `completed` — 正常结束
+- `crashed`（红） — 进程死但 status 没更新；由 `_pid_alive` 检测
+- `failed`（红） — 显式报错
 
-### 10.4 向运行中的 run 注入指令
+**Note 图标**（V142 urgency）：
+- 🚨 — 存在 CRITICAL urgency 的未处理 note
+- ⚠ — 存在 HIGH urgency 的未处理 note
+- 📋 — 有 supervisor note 但全是 normal urgency 或已处理
+- (空) — 无 note
+
+### 10.2 `runs watch` — live dashboard（推荐默认工具）
 
 ```bash
-evoscientist supervise kv-cache-v2 --inject "只保留 quantization 方向，跳过 eviction 类方法"
+evoscientist runs watch                      # 自动选 running run
+evoscientist runs watch kv-cache-v2          # 指定
+evoscientist runs watch --interval 1 --tail 30
 ```
 
-注入到 `runs/kv-cache-v2/supervisor-note.md`，agent 在下一个 Phase 开始时读取并执行。
+单屏刷新显示：
 
-### 10.5 跨 run 汇总报告
+```
+kv-cache-v2  ● running  Phase 3 (critic loop iter 2)
+started 2026-04-18 15:16  •  phase updated 2026-04-18 15:27  •  last activity 18s ago
+refresh every 3.0s  —  Ctrl+C to stop
+────────────────────────────────────────────────────────────────────────
+Artifacts (12 total, newest first)
+    18s ago   24.5KB  kv-cache-survey/critic-reviews/critic-2.md
+     2m ago   36.7KB  kv-cache-survey/crystallized-methods-batch2.md
+     5m ago   31.4KB  kv-cache-survey/crystallized-methods-batch1.md
+     ...+9 older
+
+Supervisor Notes (1 section(s))
+  ## Supervisor Note — 2026-04-18 15:25:12 UTC [URGENCY: HIGH]
+     Skip eviction-based methods — already covered in prior portfolio
+
+log.txt (last 15 of 842 lines)
+────────────────────────────────────────────────────────────────────────
+[cyan] Phase 3 iter 2 starting...
+[green] ✓ Method M1 critic score 7.2 → PASS
+...
+```
+
+特性：
+- Header 显示 phase 和 last activity；running 但 stuck 会显示红色 `⚠ stuck for Xm`
+- Artifacts 按 mtime 倒序（最新最上）
+- Supervisor Notes 只显示带时间戳的 `## Supervisor Note — ...` 节（自动过滤 preamble）
+- log.txt 着色：cyan=phase 转换、green=PASS/completed、red=error/exception、dim=其他
+- Run 结束（completed/failed/crashed）时最后刷一次然后退出
+
+### 10.3 `runs check` — 完整度检查 + 修正提示
 
 ```bash
-evoscientist runs report                         # → RESULTS.md（所有 completed run 的 summary）
+evoscientist runs check                  # 最近一个 run
+evoscientist runs check kv-cache-v2      # 指定
+evoscientist runs check --all            # 所有 run 一览表
+```
+
+单 run 输出：
+```
+Pipeline Check: kv-cache-v2
+  ✓  Phase 1  — Landscape         landscape.md (mandatory)
+  ✓  Phase 2  — Deep Analysis     deep-analysis.md (mandatory)
+  ...
+  ✗  Phase 4  — Report            expert-panel-review-revised.md (mandatory)
+
+⚠ COMPLIANCE: Unresolved REVISE verdicts require re-review
+  Action: rewrite → re-run 4 experts → save to:
+    runs/kv-cache-v2/artifacts/.../expert-panel-review-revised.md
+```
+
+V135-V136 后：支持 batched `crystallized-methods-batch*.md` 和嵌套 `expert-panel/` 子目录布局，不再误报缺失。
+
+### 10.4 两条 guidance 注入方式
+
+#### 方式 A：CLI（精确、脚本化）— 直接调 Python 工具
+
+```bash
+python3 -c "
+from EvoScientist.tools.run_inspector import inject_research_note
+inject_research_note.invoke({
+    'run_name': 'kv-cache-v2',
+    'note': 'Skip eviction-based methods — already covered in prior portfolio',
+    'urgency': 'high',
+})"
+```
+
+#### 方式 B：supervisor-agent 对话（自然语言）— 推荐
+
+在另一个 terminal 打开一个新 evoscientist 对话，让它走 supervisor-agent：
+
+```bash
+evoscientist --auto-approve --ui cli -p "Use supervisor-agent to check on kv-cache-v2 — what phase, any errors? Then inject a HIGH-urgency note telling it to skip eviction methods since we already covered those."
+```
+
+supervisor-agent 会自动调 `list_runs` / `get_run_status` / `read_run_artifact` / `inject_research_note` 等工具链，输出结构化的 status 表 + 确认 note 写入。
+
+### 10.5 Urgency 分级（V142）
+
+```python
+inject_research_note.invoke({
+    'run_name': 'kv-cache-v2',
+    'note': '...',
+    'urgency': 'normal' | 'high' | 'critical',
+})
+```
+
+| urgency | 最大延迟 | agent 收到时的 banner | 语义 |
+|---------|---------|----------------------|------|
+| `normal`（默认） | 一个 phase（5-30 min） | `── ⚠ NEW SUPERVISOR NOTES ──` | 建议性 guidance，"incorporate the guidance" |
+| `high` | **秒级**（V143 middleware） | `⚠ ⚠ ⚠ HIGH-URGENCY SUPERVISOR NOTES` | 要求调整计划，"acknowledge in your reasoning" |
+| `critical` | **秒级** + 重新 surface 所有 pending notes | `🚨 🚨 🚨 CRITICAL SUPERVISOR NOTES — STOP AND READ` | OVERRIDE 当前工作，"supervisor's instruction wins" |
+
+两层 delivery 机制：
+1. **V139 `report_phase` pickup** — agent 每次 phase 切换调 `report_phase()` 时，返回值自带新 note 内容。同步、可见、但延迟 = 一个 phase 时长。
+2. **V143 `SupervisorNoteMiddleware`** — 挂在 `before_model` hook，每次 LLM call 前检查 supervisor-note.md mtime vs `.run-status.json:supervisor_note_seen_at` watermark。有新内容立即注入为 `HumanMessage`（Anthropic binding 不接受非连续 SystemMessage，用 `[SUPERVISOR OUT-OF-BAND MESSAGE]` prefix 让 LLM 识别）。
+
+CRITICAL 会清空 `supervisor_note_seen_at` 水印，让之前被忽略的 normal/high note 一并重新暴露——方便"从 normal 升级到 critical"的路径。
+
+#### HITL 操作实战样板
+
+```bash
+# Terminal 1: 启动 research
+evoscientist -m run -n kv-cache-v3 --auto-approve \
+  -p "Survey KV cache compression methods 2024-2026..."
+
+# Terminal 2: 盯进度
+evoscientist runs watch kv-cache-v3
+
+# Terminal 3: 发现 agent 在 Phase 2.5 迭代太多，注入 HIGH note
+python3 -c "
+from EvoScientist.tools.run_inspector import inject_research_note
+inject_research_note.invoke({
+    'run_name': 'kv-cache-v3',
+    'note': 'Cap sketches at 8 ideas total. Skip Q1/Q2 variants, keep only Q3.',
+    'urgency': 'high',
+})"
+
+# Terminal 3: 后来发现数据集用错了，CRITICAL 紧急制止
+python3 -c "
+from EvoScientist.tools.run_inspector import inject_research_note
+inject_research_note.invoke({
+    'run_name': 'kv-cache-v3',
+    'note': 'STOP — benchmark should be LongBench-E, not LongBench. Switch immediately.',
+    'urgency': 'critical',
+})"
+```
+
+Agent 会在下次 LLM call 前（通常 < 10s）看到 note，thinking 块会明确 ack。
+
+### 10.6 `runs reflect` — 跑完后提取教训（V117+）
+
+```bash
+evoscientist runs reflect kv-cache-v2             # 打印 + 追加到 ideation-memory.md
+evoscientist runs reflect kv-cache-v2 --no-write-memory  # 只打印
+```
+
+V135 修正：现在正确解析 `killed-ideas.md` 的全部节——`## Crystallizer Kills`、`## Convergence Auto-Kill`、`## Pre-Triage Kills`、`## Prior Art Discovered During Survey`，不再漏掉 V133 强制写入的 `## Crystallizer Kills (Phase 3)` 节。
+
+Expert panel 解析支持 4 种格式（含 `**Final Verdict: REVISE**` 内联加粗）。
+
+### 10.7 `runs promote` — 晋升方法到 portfolio library（V129+）
+
+```bash
+evoscientist runs promote kv-cache-v2                # 列出所有方法（★ PASS 标记）
+evoscientist runs promote kv-cache-v2 3              # 晋升 Method 3 到 methods-library.md
+```
+
+V136 修正：支持 `crystallized-methods-batch1/2.md` 多文件（方法编号跨 batch 全局编号）+ `expert-panel/` 嵌套目录。
+
+### 10.8 跨 run 汇总报告
+
+```bash
+evoscientist runs report                         # → RESULTS.md（所有 completed run）
 evoscientist runs report --all --output ALL.md   # 包含所有状态
 ```
 
-### 10.6 对比两个 run
+### 10.9 对比两个 run
 
 ```bash
 evoscientist runs diff kv-cache-v1 kv-cache-v2
 ```
 
-显示：metadata 对比表、Quality Metrics（Expert Panel PASS率 + Critic avg + Δ）、新增/删除 artifact 文件、summary 文本 diff。
+metadata 表、Quality Metrics（PASS 率 + critic avg + Δ）、artifact 新增/删除、summary 文本 diff。
 
-### 10.7 清理旧 run
+### 10.10 清理旧 run
 
 ```bash
-evoscientist runs cleanup --older-than 14          # 查看将被删除的（dry run）
+evoscientist runs cleanup --older-than 14          # dry run
 evoscientist runs cleanup --older-than 14 --yes    # 实际删除
-evoscientist runs delete kv-cache-v0               # 删除单个 run
+evoscientist runs delete kv-cache-v0               # 单个删除
 ```
 
-### 10.8 查看 run 日志
+### 10.11 `runs log` — 按条件过滤日志
 
 ```bash
 evoscientist runs log                          # 最近 run 最后 80 行
@@ -307,21 +462,32 @@ evoscientist runs log kv-cache-v1 --phase "Phase 3"
 
 ---
 
-## 11. Run 目录结构（V1-V13 完整版）
+## 11. Run 目录结构
 
 ```
 runs/<name>/
-├── artifacts/              ← 研究产出
+├── artifacts/                     ← 研究产出
 │   └── <topic>/
 │       ├── landscape.md
+│       ├── deep-analysis.md
+│       ├── questions.md
+│       ├── crystallized-methods.md              ← 单文件 OR
+│       ├── crystallized-methods-batch1.md       ← V115+ batched 产出
+│       ├── crystallized-methods-batch2.md
+│       ├── critic-reviews/
+│       ├── iterations/
+│       ├── killed-ideas.md        ← V93/V105/V133 完整 kill audit
+│       ├── expert-panel-review.md 或 expert-panel/    ← V135+ 兼容两种布局
+│       │   ├── expert-panel-review.md
+│       │   └── expert-panel-review-revised.md
 │       ├── summary.md
 │       ├── summary-plain.md  ← ⭐ 说人话版
-│       └── ...
-├── session.db              ← LangGraph checkpoint（支持断点续跑）
-├── .skills/                ← run 启动时 skills 的快照（不受后续修改影响）
-├── .run-status.json        ← 生命周期状态 {status, started_at, pid, current_phase, ended_at}
-├── log.txt                 ← 完整输出日志（纯文本，无 ANSI）
-└── supervisor-note.md      ← 人工注入的指令（如有）
+│       └── report.md
+├── session.db                     ← LangGraph checkpoint（支持断点续跑）
+├── .skills/                       ← run 启动时 skills 的快照
+├── .run-status.json               ← 生命周期状态（详见下表）
+├── log.txt                        ← 完整输出日志（纯文本，无 ANSI）
+└── supervisor-note.md             ← 人工注入的指令
 ```
 
 **`.run-status.json` 字段：**
@@ -331,9 +497,35 @@ runs/<name>/
 | `status` | `running` / `completed` / `failed` / `crashed` |
 | `started_at` | 启动时间戳 |
 | `pid` | 进程 ID（用于 crash 检测） |
-| `current_phase` | agent 主动报告的当前 Phase（实时，非 artifact 推断） |
+| `current_phase` | agent 主动报告的当前 Phase |
 | `phase_updated_at` | `current_phase` 最后更新时间 |
+| `last_heartbeat` | V141：每次 phase 边界或 report_phase 时更新 |
+| `phase_log` | 所有 phase 的启动时间戳列表 |
+| `supervisor_note_seen_at` | V139/V142/V143：watermark 时间戳，防止 supervisor note 重复注入。CRITICAL urgency 注入时会被清零 |
 | `ended_at` | 结束时间戳 |
+
+**`supervisor-note.md` 格式：**
+
+```markdown
+# Supervisor Notes for run: <name>
+
+---
+## Supervisor Note — 2026-04-18 15:25:12 UTC
+
+Routine guidance, surfaced at next phase boundary.
+
+---
+## Supervisor Note — 2026-04-18 15:27:45 UTC [URGENCY: HIGH]
+
+High urgency — adjust plan accordingly. Surfaced within seconds.
+
+---
+## Supervisor Note — 2026-04-18 15:30:18 UTC [URGENCY: CRITICAL]
+
+Critical override — stop current work. Surfaced within seconds.
+```
+
+**stuck 检测**：`list_runs` / `runs watch` 用 `_compute_last_activity()` 计算复合 heartbeat = `max(phase_updated_at, artifact mtimes, log.txt mtime)`。`status=running` 且 age > `EVOSCIENTIST_STUCK_THRESHOLD`（默认 900s）即为 stuck。
 
 ---
 
