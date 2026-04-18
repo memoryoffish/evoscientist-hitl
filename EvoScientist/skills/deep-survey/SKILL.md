@@ -489,6 +489,12 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
      system/pipeline). If all sketches are variants of the same paradigm
      (e.g., 4 different quantization routing strategies), force at least 2
      sketches from orthogonal paradigms before proceeding.
+   - **Portfolio saturation constraint:** Read supervisor-note.md section
+     "Method Categories Already Tried" before generating sketches. For any
+     paradigm with ≥5 prior portfolio methods, cap NEW sketches in that
+     paradigm at 2 maximum. Redirect the remaining sketch budget to
+     paradigms listed under "Underexplored Method Categories". This prevents
+     re-saturating already-crowded paradigm buckets across runs.
    - **Recency boost requirement:** At least 30% of method sketches MUST build
      on papers from the **last 6 months** (not just cite them — the method should
      extend, combine, or challenge a recent paper's core contribution). Ideas

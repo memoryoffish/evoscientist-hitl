@@ -38,6 +38,10 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    just titles. If a paper fully implements the proposed method: DROP immediately.
    Target: ≥30% of sketches killed here. Log drops to killed-ideas.md `## Prior Art
    Vicinity Drops` section.
+   **⚠️ Portfolio saturation constraint:** Before generating sketches, read supervisor-note.md
+   section "Method Categories Already Tried". For any paradigm with ≥5 prior portfolio
+   methods: cap new sketches in that paradigm at 2 max. Redirect the remaining budget to
+   paradigms listed under "Underexplored Method Categories" in supervisor-note.md.
 3. Phase 3: **CRITIC LOOP** (THE CORE) — each iteration runs:
    **⛔ PHASE 3 GATE (before iteration 1):** Count Phase 2.5 ideas minus Prior Art drops.
    If > 8 remaining: rank by (mechanism_specificity × insight × feasibility), keep top 8,

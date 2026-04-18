@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V122 — CHANGELOG/RETROSPECTIVE to V121 (2026-04-18)
+
+CHANGELOG updated with V121-V122. RETROSPECTIVE updated to V122.
+
+## V121 — questioner portfolio saturation constraint (2026-04-18)
+
+SKILL.md Phase 2.5 Step 3 + prompts.py: added "Portfolio saturation constraint"
+requiring questioner to read supervisor-note.md "Method Categories Already Tried"
+before generating sketches. For any paradigm with ≥5 prior portfolio methods, cap
+new sketches at 2 max and redirect budget to underexplored paradigms. Prevents
+cross-run paradigm saturation where the questioner keeps generating quantization
+variants when the portfolio already has 12 quantization methods.
+
 ## V120 — CHANGELOG/RETROSPECTIVE to V119 (2026-04-18)
 
 CHANGELOG updated with V119-V120. RETROSPECTIVE updated to V120.
