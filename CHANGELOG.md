@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V90 — CHANGELOG/RETROSPECTIVE to V89 (2026-04-18)
+
+CHANGELOG updated with V89-V90. RETROSPECTIVE updated to V90.
+
+## V89 — Phase 2.5 Prior Art Vicinity check (MANDATORY) (2026-04-18)
+
+SKILL.md Phase 2.5: new mandatory Step 4 — each Q3 method sketch must run 2 targeted
+arXiv searches before finalizing. DROP sketch immediately if a full duplicate is found;
+note `Novelty Delta:` if only partial overlap. Target: ≥30% pre-Phase-3 kill rate.
+Eliminates obvious prior-art duplicates before entering the expensive Phase 3 loop.
+
 ## V88 — CHANGELOG/RETROSPECTIVE to V87 (2026-04-18)
 
 CHANGELOG updated with V87-V88. RETROSPECTIVE updated to V88.

@@ -497,15 +497,27 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
      freshest signals with the least competition.
    - Falsification criteria (what would disprove the hypothesis)
 
-4. **Filter questions** — keep only questions where:
+4. **Prior Art Vicinity check (NEW — MANDATORY)** — before finalizing each Q3 method sketch:
+   - Run 2 targeted arXiv searches for the proposed method using `arxiv_search` or `tavily_search`:
+     1. Exact mechanism query: `"[core mechanism name]" arXiv 2024 2025`
+     2. Combination query: `"[technique A] + [technique B]" arXiv [topic domain]`
+   - Record search results inline in questions.md as `Prior Art Vicinity:` field
+   - **If a search returns a paper that fully implements the proposed method: DROP the sketch immediately.**
+   - If closest prior art only partially overlaps: keep the sketch and note the novelty delta
+     in a `Novelty Delta:` field (e.g., "KIVI does 2-bit quantization but not per-head routing")
+   - This eliminates obvious duplicates at Phase 2.5, saving multiple Phase 3 iterations
+   - Target: ≥ 30% of initial sketches killed here (pre-Phase-3 kill rate)
+
+5. **Filter questions** — keep only questions where:
    - The experiment is doable in 2-4 weeks
    - The hypothesis is falsifiable
    - The method sketch follows DIRECTLY from the observation (not forced)
    - The method sketch targets a gap-map ❌ or 🟡 cell (not a ✅ cell)
+   - The Prior Art Vicinity check did NOT find a full duplicate
 
-5. **Save questions** to `/artifacts/{topic}-survey/questions.md`
+7. **Save questions** to `/artifacts/{topic}-survey/questions.md`
 
-6. These questions become the SEED for critic loop Phase 3 — they replace
+8. These questions become the SEED for critic loop Phase 3 — they replace
    the old "brainstorm ideas" approach. Ideas must be BORN from questions,
    not invented from thin air.
 
@@ -538,6 +550,11 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
   高敏感→FP16，中→4bit，低→2bit，extreme低→直接evict
 - **为什么直接推出**: 467×差异意味着uniform策略浪费了大量bit在不需要的head上
 - **与KVSculpt区别**: KVSculpt用蒸馏优化权重，这里用sensitivity做routing不需要训练
+- **Prior Art Vicinity** (arXiv pre-check):
+  - Query 1: `"head-wise KV cache quantization routing" arXiv 2024 2025` → Found: KIVI (2-bit per-group, no head-level routing), Don't Waste Bits! (token-level not head-level)
+  - Query 2: `"sensitivity-based precision assignment KV cache" arXiv` → No direct match
+  - **Novelty Delta**: KIVI and similar work use uniform precision per group; no prior work uses MSE sensitivity as a per-head routing signal. PROCEED.
+- **Gap Map target**: ❌ at [Compression Strategy=Adaptive, Granularity=Head-level]
 ```
 
 ---
