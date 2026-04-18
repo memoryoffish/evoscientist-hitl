@@ -111,18 +111,76 @@ def _read_run_status_json(run_dir: Path) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _compute_last_activity(run_dir: Path) -> float:
+    """Return the newest mtime across all live-activity signals.
+
+    Signals (take max):
+      - phase_updated_at in .run-status.json (if parseable)
+      - Newest file mtime under artifacts/
+      - log.txt mtime
+
+    This gives a robust "is this run actually doing something" heartbeat that
+    doesn't rely on the agent remembering to call report_phase periodically.
+    """
+    candidates: list[float] = []
+
+    status_p = run_dir / ".run-status.json"
+    if status_p.exists():
+        try:
+            data = json.loads(status_p.read_text(encoding="utf-8"))
+            ts_str = data.get("phase_updated_at") or data.get("last_heartbeat") or data.get("started_at")
+            if ts_str:
+                ts = datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
+                candidates.append(ts.timestamp())
+        except Exception:
+            pass
+        try:
+            candidates.append(status_p.stat().st_mtime)
+        except OSError:
+            pass
+
+    artifacts_dir = run_dir / "artifacts"
+    if artifacts_dir.exists():
+        for root, _, files in os.walk(artifacts_dir):
+            for f in files:
+                try:
+                    candidates.append((Path(root) / f).stat().st_mtime)
+                except OSError:
+                    continue
+
+    log_p = run_dir / "log.txt"
+    if log_p.exists():
+        try:
+            candidates.append(log_p.stat().st_mtime)
+        except OSError:
+            pass
+
+    return max(candidates) if candidates else run_dir.stat().st_mtime
+
+
+_STUCK_THRESHOLD_SECONDS = int(os.environ.get("EVOSCIENTIST_STUCK_THRESHOLD", "900"))  # 15 min default
+
+
 @tool
 def list_runs(limit: int = 20) -> list[dict[str, Any]]:
     """List all EvoScientist runs, most-recently-modified first.
 
     Returns a list of dicts with keys:
-      run_name, last_modified, age, artifact_count, phase, has_supervisor_note
+      run_name, last_modified, age, artifact_count, phase, has_supervisor_note,
+      run_status, started_at, ended_at, last_activity_age_s, stuck
+
+    A run is flagged `stuck: True` when status='running' but last_activity_age_s
+    exceeds EVOSCIENTIST_STUCK_THRESHOLD (default 900s / 15min). This covers the
+    case where the agent hasn't produced an artifact or log line recently — a
+    much stronger signal than phase_updated_at alone (which only bumps on
+    phase transitions).
     """
     runs_dir = _runs_dir()
     if not runs_dir.exists():
         return []
 
     entries = []
+    now_ts = datetime.now(UTC).timestamp()
     for child in runs_dir.iterdir():
         if not child.is_dir():
             continue
@@ -134,16 +192,25 @@ def list_runs(limit: int = 20) -> list[dict[str, Any]]:
         mtime = child.stat().st_mtime
         has_note = (child / "supervisor-note.md").exists()
         run_status = _read_run_status_json(child)
+
+        # V141: compute effective last-activity + stuck flag
+        last_activity_ts = _compute_last_activity(child)
+        activity_age_s = int(now_ts - last_activity_ts)
+        status_val = run_status.get("status", "unknown")
+        stuck = status_val == "running" and activity_age_s > _STUCK_THRESHOLD_SECONDS
+
         entries.append({
             "run_name": child.name,
             "last_modified": datetime.fromtimestamp(mtime, UTC).isoformat(),
             "age": _rel_time(mtime),
             "artifact_count": len(artifact_files),
-            "phase": _infer_phase(artifact_files),
+            "phase": run_status.get("current_phase") or _infer_phase(artifact_files),
             "has_supervisor_note": has_note,
-            "run_status": run_status.get("status", "unknown"),  # running/completed/failed/unknown
+            "run_status": status_val,  # running/completed/failed/crashed/stuck/unknown
             "started_at": run_status.get("started_at", ""),
             "ended_at": run_status.get("ended_at", ""),
+            "last_activity_age_s": activity_age_s,
+            "stuck": stuck,
         })
 
     entries.sort(key=lambda e: e["last_modified"], reverse=True)

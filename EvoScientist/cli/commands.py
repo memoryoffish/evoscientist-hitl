@@ -1068,10 +1068,16 @@ def runs_list(
         size = _format_size(_run_size(rd)) if rd.exists() else "?"
         note_flag = "📋" if r.get("has_supervisor_note") else ""
         rs = r.get("run_status", "unknown")
-        status_style = _STATUS_STYLE.get(rs, "dim")
+        # V141: override status styling when stuck
+        if r.get("stuck"):
+            rs_display = f"running ⚠ stuck"
+            status_style = "red"
+        else:
+            rs_display = rs
+            status_style = _STATUS_STYLE.get(rs, "dim")
         table.add_row(
             r["run_name"],
-            f"[{status_style}]{rs}[/{status_style}]",
+            f"[{status_style}]{rs_display}[/{status_style}]",
             r["phase"],
             r["age"],
             str(r["artifact_count"]),
@@ -2462,7 +2468,6 @@ def runs_watch(
         status_val = status_data.get("status", "unknown")
         phase = status_data.get("current_phase", "—")
         phase_updated = status_data.get("phase_updated_at", "")
-        last_heartbeat = status_data.get("last_heartbeat", "")
         started = status_data.get("started_at", "")
         ended = status_data.get("ended_at", "")
 
@@ -2474,23 +2479,17 @@ def runs_watch(
             "unknown": "yellow",
         }.get(status_val, "white")
 
-        # Heartbeat freshness
-        hb_age_str = ""
-        hb_warn = ""
-        if last_heartbeat:
-            try:
-                hb_dt = _dt.strptime(last_heartbeat, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
-                age_s = int((now - hb_dt).total_seconds())
-                if age_s < 60:
-                    hb_age_str = f"{age_s}s ago"
-                elif age_s < 3600:
-                    hb_age_str = f"{age_s // 60}m ago"
-                else:
-                    hb_age_str = f"{age_s // 3600}h ago"
-                if status_val == "running" and age_s > 900:
-                    hb_warn = f" [red]⚠ stuck for {hb_age_str}[/red]"
-            except Exception:
-                pass
+        # V141: effective last-activity heartbeat — max(phase_updated, artifact mtimes, log mtime)
+        from ..tools.run_inspector import _compute_last_activity as _compute_la, _STUCK_THRESHOLD_SECONDS as _stuck_t
+        last_activity_ts = _compute_la(run_dir)
+        age_s = int(now.timestamp() - last_activity_ts)
+        if age_s < 60:
+            hb_age_str = f"{age_s}s ago"
+        elif age_s < 3600:
+            hb_age_str = f"{age_s // 60}m ago"
+        else:
+            hb_age_str = f"{age_s // 3600}h ago"
+        hb_warn = f" [red]⚠ stuck for {hb_age_str}[/red]" if (status_val == "running" and age_s > _stuck_t) else ""
 
         # ── Header ───────────────────────────────────────────────────
         console.print(
@@ -2507,7 +2506,7 @@ def runs_watch(
         if phase_updated:
             meta_bits.append(f"phase updated {phase_updated}")
         if hb_age_str:
-            meta_bits.append(f"heartbeat {hb_age_str}")
+            meta_bits.append(f"last activity {hb_age_str}")
         if meta_bits:
             console.print(f"[dim]{'  •  '.join(meta_bits)}[/dim]")
         console.print(f"[dim]refresh every {interval}s  —  Ctrl+C to stop[/dim]")
