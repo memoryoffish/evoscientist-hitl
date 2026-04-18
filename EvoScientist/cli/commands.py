@@ -1195,7 +1195,7 @@ def runs_check(
             ("crystallized-methods.md",         True,       (topic_dir / "crystallized-methods.md").exists()),
             ("critic-reviews/",                 True,       has_any("critic-reviews/critic-*.md")),
             ("iterations/",                     False,      has_any("iterations/iteration-*.md")),
-            ("killed-ideas.md",                 False,      (topic_dir / "killed-ideas.md").exists()),
+            ("killed-ideas.md",                 True,       (topic_dir / "killed-ideas.md").exists()),
             ("expert-panel-review.md",          True,       (topic_dir / "expert-panel-review.md").exists()),
             ("expert-panel-review-revised.md",  has_revise, (topic_dir / "expert-panel-review-revised.md").exists()),
             ("summary.md",                      True,       (topic_dir / "summary.md").exists()),
@@ -4086,6 +4086,7 @@ def runs_grade(
 def runs_funnel(
     run_name: Annotated[str | None, typer.Argument(help="Run name (default: most recent run)")] = None,
     workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    all_runs: Annotated[bool, typer.Option("--all", "-a", help="Show cross-run aggregate funnel")] = False,
 ):
     """Idea lifecycle funnel: attrition from Phase 2.5 sketches to final survivors.
 
@@ -4098,10 +4099,114 @@ def runs_funnel(
     \b
     Example:
       evoscientist runs funnel kv-routing-v1
+      evoscientist runs funnel --all    # cross-run aggregate
     """
     import re as _re
 
     runs_root = _get_runs_dir(workdir)
+
+    def _collect_funnel(art_dir: Path) -> dict:
+        """Extract funnel counts from one run's artifacts directory."""
+        q_files = list(art_dir.rglob("questions.md"))
+        total_sketches = sum(
+            len(_re.findall(r"\*\*Method sketch", qf.read_text(errors="replace")))
+            for qf in q_files
+        )
+        prior_art_inline = sum(
+            len(_re.findall(r"(?i)\*\*.*DROP.*the sketch|Prior Art Vicinity.*\n.*DROP",
+                            qf.read_text(errors="replace")))
+            for qf in q_files
+        )
+        cm_files = list(art_dir.rglob("crystallized-methods.md"))
+        phase3_survivors = sum(
+            len(_re.findall(r"^###\s+Method\s+\d+", cm.read_text(errors="replace"), _re.MULTILINE))
+            for cm in cm_files
+        )
+        cryst_kills_cm = sum(cm.read_text(errors="replace").count("❌") for cm in cm_files)
+        ki_files = list(art_dir.rglob("killed-ideas.md"))
+        cryst_kill_log = critic_kill_log = panel_kill_log = pretriage_kill_log = pa_drop_log = 0
+        for ki in ki_files:
+            txt = ki.read_text(errors="replace")
+            for sec in _re.split(r"^## ", txt, flags=_re.MULTILINE):
+                hdr = sec.split("\n", 1)[0].lower()
+                rows_c = max(len(_re.findall(r"^\|[^-]", sec, _re.MULTILINE)) - 1, 0)
+                h3_c = len(_re.findall(r"^### ", sec, _re.MULTILINE))
+                cnt = rows_c or h3_c
+                if "prior art vicinity" in hdr: pa_drop_log += cnt
+                elif "pre-triage" in hdr or "pretriage" in hdr: pretriage_kill_log += cnt
+                elif "crystallizer" in hdr: cryst_kill_log += cnt
+                elif "critic" in hdr: critic_kill_log += cnt
+                elif "expert" in hdr or "panel" in hdr: panel_kill_log += cnt
+        ep_pass = ep_revise = ep_reject = 0
+        for ep in art_dir.rglob("expert-panel-review.md"):
+            vd = _parse_expert_panel(ep.read_text(errors="replace"))
+            ep_pass += vd.get("pass_", 0); ep_revise += vd.get("revise", 0); ep_reject += vd.get("reject", 0)
+        return {
+            "sketches": total_sketches,
+            "pa_drops": pa_drop_log or prior_art_inline,
+            "pretriage": pretriage_kill_log,
+            "cryst_k": cryst_kill_log or cryst_kills_cm,
+            "critic_k": critic_kill_log,
+            "phase3_surv": phase3_survivors,
+            "panel_k": panel_kill_log or ep_reject,
+            "ep_revise": ep_revise,
+            "final_pass": ep_pass,
+        }
+
+    # ── ALL RUNS MODE ──────────────────────────────────────────────────────
+    if all_runs:
+        run_dirs_all = sorted(
+            [d for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir()],
+            key=lambda d: d.stat().st_mtime, reverse=True,
+        )
+        if not run_dirs_all:
+            console.print("[yellow]No runs found.[/yellow]")
+            raise typer.Exit(1)
+        tbl = Table(title="Idea Lifecycle Funnel — All Runs", show_header=True, header_style="bold")
+        tbl.add_column("Run", no_wrap=True, min_width=20)
+        tbl.add_column("Sketches", justify="right")
+        tbl.add_column("PA drop", justify="right")
+        tbl.add_column("Pretriage", justify="right")
+        tbl.add_column("P3 entry", justify="right")
+        tbl.add_column("Cryst K", justify="right")
+        tbl.add_column("Critic K", justify="right")
+        tbl.add_column("Survived", justify="right")
+        tbl.add_column("Final PASS", justify="right")
+        tbl.add_column("Survival%", justify="right")
+        totals: dict[str, int] = {k: 0 for k in ["sketches","pa_drops","pretriage","cryst_k","critic_k","phase3_surv","panel_k","ep_revise","final_pass"]}
+        for rd in run_dirs_all:
+            f = _collect_funnel(rd / "artifacts")
+            if f["sketches"] == 0 and f["phase3_surv"] == 0:
+                continue
+            p3_entry = f["phase3_surv"] + f["cryst_k"] + f["critic_k"] + f["pretriage"]
+            surv_pct = f"{f['phase3_surv']/f['sketches']*100:.0f}%" if f["sketches"] else "—"
+            tbl.add_row(
+                rd.name,
+                str(f["sketches"]) if f["sketches"] else "—",
+                f"[yellow]{f['pa_drops']}[/yellow]" if f["pa_drops"] else "—",
+                f"[yellow]{f['pretriage']}[/yellow]" if f["pretriage"] else "—",
+                str(p3_entry) if p3_entry else "—",
+                f"[red]{f['cryst_k']}[/red]" if f["cryst_k"] else "—",
+                f"[red]{f['critic_k']}[/red]" if f["critic_k"] else "—",
+                f"[green]{f['phase3_surv']}[/green]" if f["phase3_surv"] else "—",
+                f"[bold green]{f['final_pass']}[/bold green]" if f["final_pass"] else "—",
+                surv_pct,
+            )
+            for k in totals:
+                totals[k] += f.get(k, 0)
+        tot_surv = f"{totals['phase3_surv']/totals['sketches']*100:.0f}%" if totals["sketches"] else "—"
+        tbl.add_section()
+        tbl.add_row("[bold]TOTAL[/bold]",
+            str(totals["sketches"]), str(totals["pa_drops"]) or "—", str(totals["pretriage"]) or "—",
+            str(totals["phase3_surv"]+totals["cryst_k"]+totals["critic_k"]+totals["pretriage"]),
+            str(totals["cryst_k"]) or "—", str(totals["critic_k"]) or "—",
+            str(totals["phase3_surv"]), str(totals["final_pass"]) or "—", tot_surv,
+        )
+        console.print()
+        console.print(tbl)
+        console.print()
+        return
+
     if run_name:
         run_dir = runs_root / run_name
         if not run_dir.exists():

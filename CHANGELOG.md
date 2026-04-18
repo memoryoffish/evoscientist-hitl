@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V100 — CHANGELOG/RETROSPECTIVE to V99 (2026-04-18)
+
+CHANGELOG updated with V99-V100. RETROSPECTIVE updated to V100.
+
+## V99 — killed-ideas.md mandatory in runs check + runs funnel --all (2026-04-18)
+
+`runs check`: `killed-ideas.md` promoted to mandatory (was optional — V93 made it the
+complete kill audit trail). `runs funnel --all`: new cross-run aggregate table shows
+all runs' sketches/PA-drops/pre-triage/crystallizer-kills/critic-kills/survivors/PASS and
+a portfolio TOTAL row. `_collect_funnel()` extracted as shared helper.
+
 ## V98 — CHANGELOG/RETROSPECTIVE to V97 (2026-04-18)
 
 CHANGELOG updated with V97-V98. RETROSPECTIVE updated to V98.
