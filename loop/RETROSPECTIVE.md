@@ -1,7 +1,7 @@
-# EvoScientist Framework Improvements — V1-V47 Retrospective
+# EvoScientist Framework Improvements — V1-V49 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V47, loop continues)
+**Status:** Active (V49, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -94,6 +94,7 @@ Extract insight from completed runs without re-running them.
 | `runs search --type` | V42 | 10 predefined artifact type filters (critic, expert, summary, methods, …) |
 | `runs export` | V44 | JSON export of run metadata + analytics (expert panel, critic scores, artifact list) |
 | `runs similar` — Format C | V46 | Lite Mode crystallized-methods support; 31 methods / 5 runs (was 18/3) |
+| `runs topics` | V48 | Group runs by research area (9 keyword patterns), per-topic PASS stats |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
@@ -142,6 +143,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V43 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V42 |
 | V45 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V44 |
 | V47 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V46 |
+| V49 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V48 |
 
 ---
 

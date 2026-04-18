@@ -4,6 +4,21 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V49 — CHANGELOG/RETROSPECTIVE to V48 (2026-04-18)
+
+CHANGELOG updated to V48. RETROSPECTIVE updated to V49.
+
+## V48 — `runs topics` Research Area Grouping (2026-04-18)
+
+New `evoscientist runs topics` command: groups runs by research topic inferred
+from artifact directory names (9 keyword patterns). Shows per-topic run count,
+total methods evaluated, PASS count, and PASS%. Key finding: 15/26 runs target
+KV Cache Compression; only loop-p2-r3 covers Efficient Attention/Long Context.
+
+```bash
+evoscientist runs topics
+```
+
 ## V47 — CHANGELOG/RETROSPECTIVE to V46 (2026-04-18)
 
 CHANGELOG updated with V46-V47. RETROSPECTIVE updated to V47.
