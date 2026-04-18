@@ -3638,6 +3638,79 @@ def runs_suggest(
     else:
         console.print("   [dim]No gap-map.md files found.[/dim]")
 
+    # ── Section 4.5: Pipeline health diagnostics ──────────────────────────
+    run_dirs_all = [d for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir()]
+    pipeline_warnings: list[str] = []
+    pipeline_ok: list[str] = []
+
+    if run_dirs_all:
+        # Aggregate funnel across all runs with artifacts
+        agg: dict[str, int] = {"sketches": 0, "cryst_k": 0, "critic_k": 0,
+                                "pretriage": 0, "pa_drops": 0, "phase3_surv": 0, "final_pass": 0}
+        runs_missing_ki = 0
+        runs_high_p3_entry = 0
+        for rd in run_dirs_all:
+            art_dir = rd / "artifacts"
+            f = _collect_funnel(art_dir)
+            for k in agg:
+                agg[k] += f.get(k, 0)
+            # Check for missing killed-ideas.md
+            if not list(art_dir.rglob("killed-ideas.md")):
+                runs_missing_ki += 1
+            # Check Phase 3 entry count > 8 (p3_entry = survivors + crystallizer kills)
+            p3_entry = f.get("phase3_surv", 0) + f.get("cryst_k", 0) + f.get("critic_k", 0) + f.get("pretriage", 0)
+            if p3_entry > 8:
+                runs_high_p3_entry += 1
+
+        # Crystallizer kill rate check (target ≥30%)
+        p3_total = agg["cryst_k"] + agg["critic_k"] + agg["phase3_surv"] + agg["pretriage"]
+        if p3_total > 0:
+            cryst_kill_rate = agg["cryst_k"] / p3_total * 100
+            if cryst_kill_rate < 30:
+                pipeline_warnings.append(
+                    f"Crystallizer kill rate is [red]{cryst_kill_rate:.0f}%[/red] (target ≥30%) — "
+                    "Prior Art Vicinity check may be skipped or too lenient (see V89 SKILL.md Step 4)"
+                )
+            else:
+                pipeline_ok.append(f"Crystallizer kill rate {cryst_kill_rate:.0f}% ✓ (≥30% target)")
+
+        # PA drop rate (target >0 if Prior Art check is being run)
+        if agg["sketches"] > 0:
+            pa_rate = agg["pa_drops"] / agg["sketches"] * 100
+            if pa_rate == 0 and agg["sketches"] > 5:
+                pipeline_warnings.append(
+                    "No Prior Art Vicinity drops recorded across all runs — "
+                    "ensure V89 PA check is being executed (2 arXiv searches per sketch)"
+                )
+            elif pa_rate > 0:
+                pipeline_ok.append(f"Prior Art drops {pa_rate:.0f}% of sketches ✓")
+
+        # Phase 3 entry cap
+        if runs_high_p3_entry > 0:
+            pipeline_warnings.append(
+                f"{runs_high_p3_entry} run(s) entered Phase 3 with >8 ideas — "
+                "V95 Phase 3 GATE (pre-triage to ≤8) may not be enforced"
+            )
+        else:
+            pipeline_ok.append("Phase 3 entry ≤8 per run ✓ (V95 GATE respected)")
+
+        # killed-ideas.md presence
+        if runs_missing_ki > 0:
+            pipeline_warnings.append(
+                f"{runs_missing_ki} run(s) missing killed-ideas.md — "
+                "kill audit trail incomplete (required by V93)"
+            )
+        else:
+            pipeline_ok.append("All runs have killed-ideas.md ✓")
+
+        console.print("\n[bold cyan]5. Pipeline Health[/bold cyan]")
+        for w in pipeline_warnings:
+            console.print(f"   [red]⚠[/red]  {w}")
+        for ok in pipeline_ok:
+            console.print(f"   [green]✓[/green]  [dim]{ok}[/dim]")
+        if not pipeline_warnings and not pipeline_ok:
+            console.print("   [dim]No runs with artifacts to analyze.[/dim]")
+
     # ── Summary recommendation ─────────────────────────────────────────────
     console.print("\n[dim]─────────────────────────────────────────────────────[/dim]")
     console.print("[bold]Recommended next run prompt focus:[/bold]")

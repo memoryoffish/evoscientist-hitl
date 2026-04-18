@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V104 — CHANGELOG/RETROSPECTIVE to V103 (2026-04-18)
+
+CHANGELOG updated with V103-V104. RETROSPECTIVE updated to V104.
+
+## V103 — runs suggest: Pipeline Health section (2026-04-18)
+
+`runs suggest` now includes a "Pipeline Health" section (Section 5) that aggregates
+`_collect_funnel` data across all runs and flags: crystallizer kill rate <30% (V89
+Prior Art check may be skipped), zero PA drops across all runs, Phase 3 entries >8
+(V95 GATE not enforced), and runs missing killed-ideas.md (V93 audit trail required).
+Closes the analytics→action loop: `runs trend`/`runs funnel --all` surface problems;
+`runs suggest` now also prescribes pipeline process fixes alongside topic suggestions.
+
 ## V102 — CHANGELOG/RETROSPECTIVE to V101 (2026-04-18)
 
 CHANGELOG updated with V101-V102. RETROSPECTIVE updated to V102.
