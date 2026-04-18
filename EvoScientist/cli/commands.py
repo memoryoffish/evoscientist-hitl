@@ -3682,6 +3682,63 @@ def runs_prep_note(
             lines.append(f"- {gap_name}  *(mentioned in {count_str})*")
         lines.append("")
 
+    # Quality feedback from graded runs
+    if runs_root.is_dir():
+        run_grades: list[dict] = []
+        for rd in runs_root.iterdir():
+            if not rd.is_dir() or rd.name == run_name:
+                continue
+            art = rd / "artifacts"
+            if not art.is_dir():
+                continue
+            ep_pass = ep_total = 0
+            critic_scores_g: list[float] = []
+            has_revise = False
+            for epf in art.rglob("expert-panel-review.md"):
+                vd = _parse_expert_panel(epf.read_text(errors="replace"))
+                ep_pass += vd.get("pass_", 0)
+                ep_total += vd.get("total", 0)
+                if vd.get("revise", 0) > 0:
+                    has_revise = True
+            has_revised_md = any(True for _ in art.rglob("expert-panel-review-revised.md"))
+            for cf in art.rglob("critic-*.md"):
+                pc = _parse_critic_review(cf.read_text(errors="replace"))
+                s = pc.get("avg_score")
+                if s is not None:
+                    critic_scores_g.append(float(s))
+            if ep_total == 0:
+                continue
+            pass_rate = ep_pass / ep_total
+            critic_avg_g = sum(critic_scores_g) / len(critic_scores_g) if critic_scores_g else 0.0
+            rerev_ok = (not has_revise) or has_revised_md
+            composite = pass_rate * 40 + critic_avg_g * 3 + (10 if rerev_ok else 0)
+            run_grades.append({
+                "name": rd.name, "pass_rate": pass_rate, "pass_": ep_pass,
+                "total": ep_total, "critic_avg": critic_avg_g, "rerev_ok": rerev_ok,
+                "composite": composite,
+            })
+
+        if run_grades:
+            best = max(run_grades, key=lambda x: x["composite"])
+            worst = min(run_grades, key=lambda x: x["composite"])
+            lines += ["## Quality Feedback from Historical Runs"]
+            lines.append(f"**Best run so far:** `{best['name']}` — "
+                         f"{int(best['pass_rate']*100)}% PASS ({best['pass_']}/{best['total']}), "
+                         f"critic avg {best['critic_avg']:.1f}/10"
+                         + ("" if best["rerev_ok"] else ", ⚠ re-review skipped"))
+            if worst["name"] != best["name"]:
+                lines.append(f"**Weakest run:** `{worst['name']}` — "
+                             f"{int(worst['pass_rate']*100)}% PASS ({worst['pass_']}/{worst['total']}), "
+                             f"critic avg {worst['critic_avg']:.1f}/10"
+                             + ("" if worst["rerev_ok"] else ", ⚠ re-review skipped"))
+            # Identify what correlates with success
+            good_runs = [r for r in run_grades if r["pass_rate"] >= 0.4]
+            if good_runs:
+                avg_critic_good = sum(r["critic_avg"] for r in good_runs) / len(good_runs)
+                lines.append(f"**Pattern:** Runs with PASS rate ≥ 40% had avg critic score {avg_critic_good:.1f}/10. "
+                             f"Aim for critic scores above this threshold.")
+            lines.append("")
+
     lines += [
         "## Guidance for This Run",
         "- Strongly prefer ideas in the PRIORITIZE categories above",

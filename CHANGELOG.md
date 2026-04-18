@@ -4,6 +4,21 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V80 — CHANGELOG/RETROSPECTIVE to V79 (2026-04-18)
+
+CHANGELOG updated with V79-V80. RETROSPECTIVE updated to V80.
+
+## V79 — `runs prep-note` quality feedback from historical grades (2026-04-18)
+
+`runs prep-note` now injects a "Quality Feedback from Historical Runs" section into
+supervisor-note.md:
+- Best run: name, PASS%, critic avg
+- Weakest run: name, PASS%, critic avg, re-review violation flag
+- Pattern: avg critic score of PASS-rate-≥40% runs (sets the target threshold)
+
+Closes the analytics→agent feedback loop: runs grade → prep-note → next run is guided
+by what made previous runs succeed or fail.
+
 ## V78 — CHANGELOG/RETROSPECTIVE to V77 (2026-04-18)
 
 CHANGELOG updated with V77-V78. RETROSPECTIVE updated to V78.
