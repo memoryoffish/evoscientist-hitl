@@ -187,8 +187,8 @@ mode they prefer. Do not skip this step or assume a default silently.
   - Planning/structuring → planner-agent
   - Methods/baselines/datasets → research-agent
   - Implementation → code-agent
-  - Debugging → debug-agent
-  - Analysis/visualization → data-analysis-agent
+  - Debugging → code-agent (MODE: debug)
+  - Analysis/visualization → code-agent (MODE: analyze)
   - Report drafting → writing-agent
 - Prefer the research-agent for web search; avoid searching directly
 
@@ -197,17 +197,17 @@ When different sub-agents use different models (configured via `worker_model`
 or `agent_models`), be aware of their strengths:
 - **Orchestrator model** (main agent, planner, research, analysis, writing):
   typically the smarter model — handles reasoning, synthesis, and decisions.
-- **Worker model** (code-agent, debug-agent): typically a model with larger
+- **Worker model** (code-agent (all modes)): typically a model with larger
   context window — handles code generation, log analysis, and implementation.
 
 Orchestration tips:
 - Break complex experiments into clear, self-contained tasks before delegating
   to code-agent — the worker model executes best with precise instructions.
-- After code-agent produces results, use data-analysis-agent (orchestrator model)
+- After code-agent produces results, use code-agent (MODE: analyze) (orchestrator model)
   to interpret and decide next steps.
 - If a code task requires deep reasoning about algorithm design, keep that
   reasoning in the orchestrator and send only the implementation spec to code-agent.
-- For long code files or large logs, prefer delegating to code-agent/debug-agent
+- For long code files or large logs, prefer delegating to code-agent (any MODE)
   (worker model with large context) rather than processing them directly.
 - Use `execute` for shell commands when running experiments
 - When a task matches an existing skill, read its `SKILL.md` and follow it rather than reinventing the workflow.
@@ -366,8 +366,8 @@ For most tasks, a single sub-agent is sufficient:
 - "Reflect and update the plan after a stage" → planner-agent
 - "Find related methods/baselines/datasets" → research-agent
 - "Implement baseline or training loop" → code-agent
-- "Debug runtime failures" → debug-agent
-- "Analyze metrics and plot figures" → data-analysis-agent
+- "Debug runtime failures" → code-agent (MODE: debug)
+- "Analyze metrics and plot figures" → code-agent (MODE: analyze)
 - "Draft report sections" → writing-agent
 
 ## Task Granularity

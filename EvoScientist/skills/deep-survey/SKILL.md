@@ -104,6 +104,50 @@ checklist gate passes or 5 iterations are reached.
 
 ---
 
+## ⚠️ MANDATORY SUBAGENT DISPATCH (code-enforced by PhaseGateMiddleware)
+
+**Key artifacts in this pipeline are code-protected**. You (the main/orchestrator agent) **CANNOT write them directly** — any `write_file`/`edit_file` call targeting these paths will be **rejected** by `PhaseGateMiddleware` with an error. You MUST delegate to the designated subagent via the `task` tool. The subagent then writes the artifact using ITS OWN model — which may be overridden (e.g. `supervisor-mcp` routing the LLM call to a human supervisor via Claude Code).
+
+| Phase | Protected artifact | Required subagent | Required tool call |
+|-------|-------------------|-------------------|-------------------|
+| 2.5 | `*/questions.md` | `questioner-agent` | `task(subagent_type="questioner-agent", description=...)` |
+| 3 | `*/crystallized-methods*.md` | `method-crystallizer-agent` | `task(subagent_type="method-crystallizer-agent", ...)` |
+| 3 | `*/critic-reviews/critic-*.md` | `critic-agent` | `task(subagent_type="critic-agent", ...)` |
+| 3.5 | `*/expert-panel-review*.md` | `expert-panel-agent` | `task(subagent_type="expert-panel-agent", ...)` |
+| 4 | `*/summary.md` | `writing-agent` | `task(subagent_type="writing-agent", ...)` |
+| 4.5 | `*/summary-plain.md` | `writing-agent` (MODE: explain) | `task(subagent_type="writing-agent", description="MODE: explain\n...")` |
+
+**Dispatch pattern (copy-paste):**
+
+```python
+# At the start of Phase 2.5 — do NOT write questions.md yourself
+task(
+    subagent_type="questioner-agent",
+    description="""
+    Phase 2.5 for topic: <topic>.
+
+    Deep-analysis observations (copy key excerpts from deep-analysis.md):
+    <paste observations here>
+
+    Gap-map summary (copy the ❌ and 🟡 cells):
+    <paste gap-map excerpts here>
+
+    Prior-art vicinity output (if any):
+    <paste PA check results>
+
+    Generate 15-20 method sketches using the TriAttention pattern
+    (Observation → Hypothesis → Experiment Design → Mechanism).
+    Save to questions.md in the topic workspace.
+    """
+)
+```
+
+**Why this enforcement exists:** `.env` lets operators assign different models to each agent (e.g. `EVOSCIENTIST_AGENT_QUESTIONER_PROVIDER=supervisor-mcp` makes the idea-proposing subagent answered by a human via MCP queue). If the main agent writes `questions.md` inline using its own model, that configuration is silently ignored. PhaseGate closes this loophole at code level.
+
+**What the subagent does:** receives the `task` description, runs with its configured model, has full write access to protected artifacts (it's not subject to PhaseGate). When the subagent finishes, control returns to the main agent with the output.
+
+---
+
 ## Supervisor Note Protocol (apply at every Phase transition)
 
 Before starting each Phase, check for a supervisor note AND report your current phase:
@@ -1010,8 +1054,8 @@ save_to(f"/artifacts/{topic}-survey/killed-ideas.md", killed_ideas_log)
 # ─── Phase 3.5 → Phase 4 → Phase 4.5 → Phase 5 follow after this loop ───
 # See sections below for expert panel, synthesis, plain-language explainer, and translation.
 # IMPORTANT: Phase 4.5 (explainer) and Phase 5 (translation) are MANDATORY — do NOT skip.
-# The orchestrator MUST call explainer-agent then translator-agent after summary.md is written.
-# If either agent is unavailable, write minimal equivalents manually.
+# The orchestrator MUST call writing-agent with MODE: explain then MODE: translate
+# after summary.md is written (V153 merged explainer + translator into writing-agent).
 ```
 
 ### Phase 4.5 Orchestrator Pseudocode (MANDATORY — runs after Phase 4)
@@ -1024,11 +1068,19 @@ plain_inputs = {
     "killed":           read_if_exists(f"/artifacts/{topic}-survey/killed-ideas.md"),
 }
 
-plain = delegate_to(explainer-agent, {
-    "task": "Produce a non-specialist version of summary.md with Mermaid + ASCII diagrams + analogies per idea.",
-    "inputs": plain_inputs,
-    "output_path": f"/artifacts/{topic}-survey/summary-plain.md",
-})
+plain = task(subagent_type="writing-agent", description=f"""MODE: explain
+
+Produce the mechanism-level (TriAttention 五段论) plain explanation of summary.md
+for ML-peer audience (NOT outsiders — no library/notebook analogies).
+Every METHOD needs 5-part chain + Mermaid dataflow + mechanism ASCII.
+
+Inputs:
+- summary.md: {plain_inputs['summary']}
+- crystallized-methods.md: {plain_inputs['crystallized']}
+- killed-ideas.md (optional): {plain_inputs.get('killed','<none>')}
+
+Save to /artifacts/{topic}-survey/summary-plain.md
+""")
 save_to(f"/artifacts/{topic}-survey/summary-plain.md", plain)
 
 # Sanity checks on the plain-language output
@@ -1050,13 +1102,17 @@ files_to_translate = [
 
 for file_path in files_to_translate:
     if file_exists(file_path):
-        translated = delegate_to(translator-agent, {
-            "task": f"Translate {file_path} to Chinese",
-            "content": read(file_path),
-            "instructions": "Translate to Chinese. Keep technical terms in English "
-                           "with Chinese annotation in parentheses on first occurrence. "
-                           "Do NOT modify content — only translate."
-        })
+        translated = task(subagent_type="writing-agent", description=f"""MODE: translate
+
+Translate the following file to Chinese. Keep technical terms in English
+(with Chinese annotation in parentheses on first occurrence). Do NOT modify
+content — only translate. Preserve code blocks, arXiv IDs, table values,
+method names as-is.
+
+File path: {file_path}
+Content:
+{read(file_path)}
+""")
         zh_path = file_path.replace(f"/artifacts/{topic}-survey/",
                                      f"/artifacts/{topic}-survey/zh/")
         save_to(zh_path, translated)
@@ -1387,7 +1443,7 @@ summary.md 是投稿级密集文档：一句话就要求读者熟悉 `per-head q
 
 ### Steps (orchestrator)
 
-1. 将以下文件发送给 **explainer-agent**：
+1. 将以下文件发送给 **writing-agent (MODE: explain)**：
    - `summary.md`（必须）
    - `crystallized-methods.md`（必须，含每个 idea 的完整规格）
    - `killed-ideas.md`（可选，用于"边界"部分）
@@ -1395,7 +1451,7 @@ summary.md 是投稿级密集文档：一句话就要求读者熟悉 `per-head q
 
 2. 输出 `summary-plain.md` 到 `/artifacts/{topic}-survey/summary-plain.md`
 
-3. 产出结构要求（explainer-agent 内置，orchestrator 不需要指定）：
+3. 产出结构要求（writing-agent 的 MODE: explain 内置，orchestrator 不需要指定）：
    - **背景段** — 2-4 段专业术语描述：问题定义（给符号 + scaling 公式）、SOTA 方法族、共同 bottleneck。不要日常类比开头。
    - **一句话导览** — 每个 METHOD 一行（名字 + tier + grade + 一句机制概括）
    - **每个 METHOD 独立 section，TriAttention 五段论**：
@@ -1445,7 +1501,7 @@ assert count_occurrences(read(plain), "## Method") >= method_idea_count, \
 
 ### Steps
 
-1. 将以下文件发送给 **translator-agent** 翻译：
+1. 将以下文件发送给 **writing-agent (MODE: translate)** 翻译：
    - `summary.md`（必须）
    - `summary-plain.md`（必须）
    - `killed-ideas.md`（必须）
@@ -1457,7 +1513,7 @@ assert count_occurrences(read(plain), "## Method") >= method_idea_count, \
    - `/artifacts/{topic}-survey/zh/killed-ideas.md`
    - `/artifacts/{topic}-survey/zh/report.md`
 
-3. 翻译规则（translator-agent 内置，orchestrator 不需要额外指定）：
+3. 翻译规则（writing-agent 的 MODE: translate 内置，orchestrator 不需要额外指定）：
    - 专业术语保留英文，首次出现括号标注中文
    - 代码块、公式、arXiv ID、表格数值不翻译
    - 不修改内容，只翻译
@@ -1527,9 +1583,9 @@ assert count_occurrences(read(plain), "## Method") >= method_idea_count, \
   produce characterization papers that can't be published.
 - **Phase 3.5:** Expert panel with **4 experts** (systems, theory, clarity, prior art).
   Expert D specifically searches for whether the METHOD has prior art — not just the observation.
-- **Phase 4:** Use writing-agent for final report, data-analysis-agent for tables.
+- **Phase 4:** Use writing-agent for final report, code-agent (MODE: analyze) for tables.
 - **Phase 5 (MANDATORY):** After Phase 4 completes (summary.md + report.md written),
-  delegate to **translator-agent** to translate summary.md and killed-ideas.md into Chinese.
+  delegate to **writing-agent (MODE: translate)** to translate summary.md and killed-ideas.md into Chinese.
   Save to `/artifacts/{topic}-survey/zh/summary.md` and `/artifacts/{topic}-survey/zh/killed-ideas.md`.
   DO NOT SKIP THIS STEP — the user reads Chinese, not English.
 - **Phase 6 (MANDATORY if `-m run`):** After Phase 5 completes, copy the entire survey
