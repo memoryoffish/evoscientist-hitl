@@ -4,6 +4,29 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V64 — CHANGELOG/RETROSPECTIVE to V63 (2026-04-18)
+
+CHANGELOG updated with V63-V64. RETROSPECTIVE updated to V64.
+
+## V63 — `runs prep-note` Portfolio Context Auto-Injection (2026-04-18)
+
+New `evoscientist runs prep-note <run-name>` command that pre-injects portfolio context
+into a run directory before starting. Creates `runs/<name>/supervisor-note.md` containing:
+- Topics already explored with PASS rates
+- Method categories tried vs. untried (prioritize untried)
+- High-value research gaps from cross-run gap-map.md analysis
+- Explicit "PRIORITIZE / AVOID" guidance instructions
+
+Completes the V59→V63 portfolio-aware pipeline:
+1. `runs suggest --generate-prompt` → pick next topic
+2. `runs prep-note <name>` → inject portfolio context
+3. `evoscientist run -n <name>` → agent runs with portfolio awareness
+
+```bash
+evoscientist runs prep-note kv-routing-v3
+# creates runs/kv-routing-v3/supervisor-note.md with cross-run context
+```
+
 ## V62 — CHANGELOG/RETROSPECTIVE to V61 (2026-04-18)
 
 CHANGELOG updated with V61-V62. RETROSPECTIVE updated to V62.
