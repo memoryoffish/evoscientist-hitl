@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V102 — CHANGELOG/RETROSPECTIVE to V101 (2026-04-18)
+
+CHANGELOG updated with V101-V102. RETROSPECTIVE updated to V102.
+
+## V101 — runs trend + _collect_funnel module-level extraction (2026-04-18)
+
+`_collect_funnel()` extracted from nested scope inside `runs_funnel()` to module level
+(alongside `_score_to_grade`), using the top-level `import re` instead of a local alias.
+New `runs trend` command: chronological quality-trend table showing Grade / PASS% / Critic /
+Kill% / Surv% per run (oldest → newest), with Kill% ≥30% highlighted green.
+
 ## V100 — CHANGELOG/RETROSPECTIVE to V99 (2026-04-18)
 
 CHANGELOG updated with V99-V100. RETROSPECTIVE updated to V100.

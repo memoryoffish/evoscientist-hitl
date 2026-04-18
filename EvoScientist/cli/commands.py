@@ -696,6 +696,7 @@ def status(
                 ("deep-analysis.md",               True,       (td / "deep-analysis.md").exists()),
                 ("questions.md",                   True,       (td / "questions.md").exists()),
                 ("crystallized-methods.md",        True,       (td / "crystallized-methods.md").exists()),
+                ("killed-ideas.md",                True,       (td / "killed-ideas.md").exists()),
                 ("critic-reviews/",                True,       _has("critic-reviews/critic-*.md")),
                 ("expert-panel-review.md",         True,       (td / "expert-panel-review.md").exists()),
                 ("expert-panel-review-revised.md", has_revise, (td / "expert-panel-review-revised.md").exists()),
@@ -3197,6 +3198,55 @@ def _score_to_grade(score: float) -> str:
     return "F"
 
 
+def _collect_funnel(art_dir: "Path") -> dict:
+    """Extract funnel counts from one run's artifacts directory."""
+    q_files = list(art_dir.rglob("questions.md"))
+    total_sketches = sum(
+        len(re.findall(r"\*\*Method sketch", qf.read_text(errors="replace")))
+        for qf in q_files
+    )
+    prior_art_inline = sum(
+        len(re.findall(r"(?i)\*\*.*DROP.*the sketch|Prior Art Vicinity.*\n.*DROP",
+                       qf.read_text(errors="replace")))
+        for qf in q_files
+    )
+    cm_files = list(art_dir.rglob("crystallized-methods.md"))
+    phase3_survivors = sum(
+        len(re.findall(r"^###\s+Method\s+\d+", cm.read_text(errors="replace"), re.MULTILINE))
+        for cm in cm_files
+    )
+    cryst_kills_cm = sum(cm.read_text(errors="replace").count("❌") for cm in cm_files)
+    ki_files = list(art_dir.rglob("killed-ideas.md"))
+    cryst_kill_log = critic_kill_log = panel_kill_log = pretriage_kill_log = pa_drop_log = 0
+    for ki in ki_files:
+        txt = ki.read_text(errors="replace")
+        for sec in re.split(r"^## ", txt, flags=re.MULTILINE):
+            hdr = sec.split("\n", 1)[0].lower()
+            rows_c = max(len(re.findall(r"^\|[^-]", sec, re.MULTILINE)) - 1, 0)
+            h3_c = len(re.findall(r"^### ", sec, re.MULTILINE))
+            cnt = rows_c or h3_c
+            if "prior art vicinity" in hdr: pa_drop_log += cnt
+            elif "pre-triage" in hdr or "pretriage" in hdr: pretriage_kill_log += cnt
+            elif "crystallizer" in hdr: cryst_kill_log += cnt
+            elif "critic" in hdr: critic_kill_log += cnt
+            elif "expert" in hdr or "panel" in hdr: panel_kill_log += cnt
+    ep_pass = ep_revise = ep_reject = 0
+    for ep in art_dir.rglob("expert-panel-review.md"):
+        vd = _parse_expert_panel(ep.read_text(errors="replace"))
+        ep_pass += vd.get("pass_", 0); ep_revise += vd.get("revise", 0); ep_reject += vd.get("reject", 0)
+    return {
+        "sketches": total_sketches,
+        "pa_drops": pa_drop_log or prior_art_inline,
+        "pretriage": pretriage_kill_log,
+        "cryst_k": cryst_kill_log or cryst_kills_cm,
+        "critic_k": critic_kill_log,
+        "phase3_surv": phase3_survivors,
+        "panel_k": panel_kill_log or ep_reject,
+        "ep_revise": ep_revise,
+        "final_pass": ep_pass,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Topic keyword patterns (module-level so runs_suggest can share them)
 # ---------------------------------------------------------------------------
@@ -4105,54 +4155,6 @@ def runs_funnel(
 
     runs_root = _get_runs_dir(workdir)
 
-    def _collect_funnel(art_dir: Path) -> dict:
-        """Extract funnel counts from one run's artifacts directory."""
-        q_files = list(art_dir.rglob("questions.md"))
-        total_sketches = sum(
-            len(_re.findall(r"\*\*Method sketch", qf.read_text(errors="replace")))
-            for qf in q_files
-        )
-        prior_art_inline = sum(
-            len(_re.findall(r"(?i)\*\*.*DROP.*the sketch|Prior Art Vicinity.*\n.*DROP",
-                            qf.read_text(errors="replace")))
-            for qf in q_files
-        )
-        cm_files = list(art_dir.rglob("crystallized-methods.md"))
-        phase3_survivors = sum(
-            len(_re.findall(r"^###\s+Method\s+\d+", cm.read_text(errors="replace"), _re.MULTILINE))
-            for cm in cm_files
-        )
-        cryst_kills_cm = sum(cm.read_text(errors="replace").count("❌") for cm in cm_files)
-        ki_files = list(art_dir.rglob("killed-ideas.md"))
-        cryst_kill_log = critic_kill_log = panel_kill_log = pretriage_kill_log = pa_drop_log = 0
-        for ki in ki_files:
-            txt = ki.read_text(errors="replace")
-            for sec in _re.split(r"^## ", txt, flags=_re.MULTILINE):
-                hdr = sec.split("\n", 1)[0].lower()
-                rows_c = max(len(_re.findall(r"^\|[^-]", sec, _re.MULTILINE)) - 1, 0)
-                h3_c = len(_re.findall(r"^### ", sec, _re.MULTILINE))
-                cnt = rows_c or h3_c
-                if "prior art vicinity" in hdr: pa_drop_log += cnt
-                elif "pre-triage" in hdr or "pretriage" in hdr: pretriage_kill_log += cnt
-                elif "crystallizer" in hdr: cryst_kill_log += cnt
-                elif "critic" in hdr: critic_kill_log += cnt
-                elif "expert" in hdr or "panel" in hdr: panel_kill_log += cnt
-        ep_pass = ep_revise = ep_reject = 0
-        for ep in art_dir.rglob("expert-panel-review.md"):
-            vd = _parse_expert_panel(ep.read_text(errors="replace"))
-            ep_pass += vd.get("pass_", 0); ep_revise += vd.get("revise", 0); ep_reject += vd.get("reject", 0)
-        return {
-            "sketches": total_sketches,
-            "pa_drops": pa_drop_log or prior_art_inline,
-            "pretriage": pretriage_kill_log,
-            "cryst_k": cryst_kill_log or cryst_kills_cm,
-            "critic_k": critic_kill_log,
-            "phase3_surv": phase3_survivors,
-            "panel_k": panel_kill_log or ep_reject,
-            "ep_revise": ep_revise,
-            "final_pass": ep_pass,
-        }
-
     # ── ALL RUNS MODE ──────────────────────────────────────────────────────
     if all_runs:
         run_dirs_all = sorted(
@@ -4751,6 +4753,106 @@ def runs_dashboard(
     else:
         console.print("   → Portfolio is well-rounded — consider a new topic entirely.")
     console.print()
+
+
+@runs_app.command("trend")
+def runs_trend(
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    top: Annotated[int, typer.Option("--top", "-n", help="Max runs to show (oldest-first)")] = 20,
+):
+    """Quality trend table — key metrics for each run in chronological order.
+
+    \b
+    Shows how grade, PASS rate, critic avg, and kill rate have changed across runs:
+      Run | Grade | PASS% | Critic | Kill% | Surv%
+
+    \b
+    Sorted oldest-first so improvements (or regressions) are visible left-to-right.
+
+    \b
+    Example:
+      evoscientist runs trend
+      evoscientist runs trend --top 10
+    """
+    runs_root = _get_runs_dir(workdir)
+    if not runs_root.is_dir():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    run_dirs = sorted(
+        [d for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir()],
+        key=lambda d: d.stat().st_mtime,  # oldest first
+    )[:top]
+
+    if not run_dirs:
+        console.print("[yellow]No runs with artifacts found.[/yellow]")
+        raise typer.Exit(1)
+
+    tbl = Table(title="Quality Trend — Chronological", show_header=True, header_style="bold")
+    tbl.add_column("#", width=3)
+    tbl.add_column("Run", no_wrap=True, min_width=18)
+    tbl.add_column("Grade", justify="center", width=6)
+    tbl.add_column("PASS%", justify="right", width=6)
+    tbl.add_column("Critic", justify="right", width=6)
+    tbl.add_column("Kill%", justify="right", width=6)
+    tbl.add_column("Surv%", justify="right", width=6)
+
+    for i, run_dir in enumerate(run_dirs, 1):
+        art_dir = run_dir / "artifacts"
+        topic_dirs = [d for d in art_dir.iterdir() if d.is_dir()] if art_dir.exists() else []
+        td = max(topic_dirs, key=lambda d: d.stat().st_mtime) if topic_dirs else None
+
+        # Expert panel
+        ep_pass = ep_total = 0
+        if td:
+            for ep in td.glob("expert-panel-review*.md"):
+                vd = _parse_expert_panel(ep.read_text(errors="replace"))
+                ep_pass += vd.get("pass_", 0)
+                ep_total += vd.get("total", 0)
+        pass_pct = ep_pass / ep_total * 100 if ep_total > 0 else None
+
+        # Critic avg
+        critic_scores: list[float] = []
+        if td:
+            for cf in td.rglob("critic-*.md"):
+                p = _parse_critic_review(cf.read_text(errors="replace"))
+                s = p.get("avg_score")
+                if s is not None:
+                    critic_scores.append(float(s))
+        critic_avg = sum(critic_scores) / len(critic_scores) if critic_scores else None
+
+        # Funnel data (kill rate + survival)
+        f = _collect_funnel(art_dir) if art_dir.exists() else {}
+        total_k = f.get("cryst_k", 0) + f.get("critic_k", 0) + f.get("pretriage", 0) + f.get("pa_drops", 0)
+        denom = f.get("sketches", 0) or (f.get("phase3_surv", 0) + total_k)
+        kill_pct = total_k / denom * 100 if denom > 0 else None
+        surv_pct = f.get("phase3_surv", 0) / f.get("sketches", 1) * 100 if f.get("sketches") else None
+
+        # Grade
+        if ep_total > 0 and critic_avg is not None:
+            artifact_score = sum(
+                1 for fn in ["landscape.md", "deep-analysis.md", "questions.md",
+                             "crystallized-methods.md", "expert-panel-review.md",
+                             "summary.md", "report.md", "summary-plain.md"]
+                if td and (td / fn).exists()
+            ) / 8 * 100
+            composite = (pass_pct or 0) * 0.40 + (critic_avg * 10) * 0.30 + artifact_score * 0.20
+            grade = _score_to_grade(composite)
+            grade_col = _GRADE_COLORS.get(grade, "white")
+            grade_s = f"[{grade_col}]{grade}[/{grade_col}]"
+        else:
+            grade_s = "[dim]—[/dim]"
+
+        pass_s = f"{pass_pct:.0f}%" if pass_pct is not None else "—"
+        critic_s = f"{critic_avg * 10:.1f}" if critic_avg is not None else "—"
+        kill_s = f"[green]{kill_pct:.0f}%[/green]" if (kill_pct or 0) >= 30 else (f"{kill_pct:.0f}%" if kill_pct is not None else "—")
+        surv_s = f"{surv_pct:.0f}%" if surv_pct is not None else "—"
+
+        tbl.add_row(str(i), run_dir.name, grade_s, pass_s, critic_s, kill_s, surv_s)
+
+    console.print()
+    console.print(tbl)
+    console.print("[dim]Sorted oldest-first. Grade = 40% PASS + 30% Critic + 20% Artifacts. Kill% = all kills / all ideas.[/dim]\n")
 
 
 # =============================================================================

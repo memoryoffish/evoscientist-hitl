@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V100, loop continues)
+**Status:** Active (V102, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -115,6 +115,7 @@ Extract insight from completed runs without re-running them.
 | `runs grade` | V69 | Letter grade (A+ to F) for completed runs: 40% panel PASS rate + 30% critic avg + 20% artifacts + 10% re-review compliance |
 | `runs funnel` | V91 | Idea lifecycle funnel: ASCII bar chart from Phase 2.5 sketches → kills by stage → final PASS; shows V89 Prior Art pre-filter rate |
 | `runs funnel --all` | V99 | Cross-run aggregate funnel table: all runs + TOTAL row; portfolio-level survival rate and kill stage breakdown |
+| `runs trend` | V101 | Chronological quality trend table: Grade / PASS% / Critic / Kill% / Surv% per run oldest→newest; Kill%≥30% highlighted green |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
@@ -136,6 +137,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V95 | Phase 3 entry GATE box (same pattern as V65 Phase 4 gate): count Phase 2.5 ideas → subtract PA drops → cut to ≤8 before iteration 1; completes V58 pre-triage enforcement |
 | V97 | prompts.py: sync V89 Prior Art Vicinity check + V95 Phase 3 GATE to main orchestrator prompt — dual-layer enforcement (prompts.py + SKILL.md) |
 | V99 | `killed-ideas.md` promoted to mandatory in `runs check`; `runs funnel --all` cross-run aggregate table with TOTAL row |
+| V101 | `_collect_funnel()` extracted to module level (shared by `runs funnel` + `runs trend`); `runs trend` new command — quality trend table chronological per run |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -196,6 +198,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V96 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V95 |
 | V98 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V97 |
 | V100 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V99 |
+| V102 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V101 |
 
 ---
 
