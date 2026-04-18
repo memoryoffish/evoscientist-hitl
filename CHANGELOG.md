@@ -4,6 +4,31 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V51 — CHANGELOG/RETROSPECTIVE to V50 (2026-04-18)
+
+CHANGELOG updated with V50-V51. RETROSPECTIVE updated to V51.
+
+## V50 — `runs leaderboard` Multi-Metric Quality Ranking (2026-04-18)
+
+New `evoscientist runs leaderboard` command: ranks all runs by a composite
+quality score combining critic average, expert PASS count, REJECT penalties,
+and artifact completeness bonus.
+
+```
+Score = 0.5 × avg_critic + 3 × PASS_count − 0.5 × REJECT_count + artifact_bonus
+```
+
+Sort options: `--sort score|critic|pass|artifacts`, `--top N`. Top 3 runs
+color-coded gold/cyan/green. Key finding: kv-routing-v1 ranks #1 (50% PASS,
+score 9.8); loop-p2-r3 has highest critic (6.9) but 0 PASS and ranks #4.
+
+```bash
+evoscientist runs leaderboard               # composite score (default)
+evoscientist runs leaderboard --sort critic # by critic avg
+evoscientist runs leaderboard --sort pass   # by PASS count
+evoscientist runs leaderboard --top 5
+```
+
 ## V49 — CHANGELOG/RETROSPECTIVE to V48 (2026-04-18)
 
 CHANGELOG updated to V48. RETROSPECTIVE updated to V49.
