@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V47 — CHANGELOG/RETROSPECTIVE to V46 (2026-04-18)
+
+CHANGELOG updated with V46-V47. RETROSPECTIVE updated to V47.
+
+## V46 — `runs similar` Format C (Lite Mode) Support (2026-04-18)
+
+Extended `_extract_methods()` to handle Format C (Lite Mode crystallized-methods):
+`### M1: Name — Description` with status from body (`Survive: ✅`) or executive
+summary table. Result: 31 survived methods across 5 runs (up from 18 across 3).
+Key finding: HybridKV ↔ CRAQ similarity 0.35 — genuine duplicate.
+
 ## V45 — CHANGELOG/RETROSPECTIVE to V44 (2026-04-18)
 
 CHANGELOG updated with V44-V45. RETROSPECTIVE updated to V45.
