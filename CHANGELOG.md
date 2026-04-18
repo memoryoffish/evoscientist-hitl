@@ -4,6 +4,26 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V53 — CHANGELOG/RETROSPECTIVE to V52 (2026-04-18)
+
+CHANGELOG updated with V52-V53. RETROSPECTIVE updated to V53.
+
+## V52 — `runs method-patterns` ML Method Category Survival Rates (2026-04-18)
+
+New `evoscientist runs method-patterns` command: classifies all methods from
+`crystallized-methods.md` across all runs into 11 methodology categories
+(quantization, sparse attention, KV eviction, speculation, distillation, etc.)
+and reports critic-round survival rates per category with an ASCII bar chart.
+
+Key finding: Sparse Attention 100% survival (6/6), Quantization 82% (14/17);
+Hierarchical and Retrieval-Augmented 0% survival — likely not suited to the
+current deep-survey pipeline focus area.
+
+```bash
+evoscientist runs method-patterns                    # all categories
+evoscientist runs method-patterns --min-count 3      # only frequent categories
+```
+
 ## V51 — CHANGELOG/RETROSPECTIVE to V50 (2026-04-18)
 
 CHANGELOG updated with V50-V51. RETROSPECTIVE updated to V51.
