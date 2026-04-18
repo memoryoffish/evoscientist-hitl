@@ -199,6 +199,25 @@ def list_runs(limit: int = 20) -> list[dict[str, Any]]:
         status_val = run_status.get("status", "unknown")
         stuck = status_val == "running" and activity_age_s > _STUCK_THRESHOLD_SECONDS
 
+        # V142: count pending urgent notes (in supervisor-note.md, newer than seen_at)
+        urgent_pending = 0
+        urgent_highest = ""
+        if has_note:
+            try:
+                note_text = (child / "supervisor-note.md").read_text(
+                    encoding="utf-8", errors="replace"
+                )
+                seen_at = run_status.get("supervisor_note_seen_at", 0.0)
+                unseen = _extract_new_notes(note_text, seen_at)
+                if "[URGENCY: CRITICAL]" in unseen:
+                    urgent_highest = "critical"
+                    urgent_pending = unseen.count("[URGENCY: CRITICAL]")
+                elif "[URGENCY: HIGH]" in unseen:
+                    urgent_highest = "high"
+                    urgent_pending = unseen.count("[URGENCY: HIGH]")
+            except Exception:
+                pass
+
         entries.append({
             "run_name": child.name,
             "last_modified": datetime.fromtimestamp(mtime, UTC).isoformat(),
@@ -206,11 +225,13 @@ def list_runs(limit: int = 20) -> list[dict[str, Any]]:
             "artifact_count": len(artifact_files),
             "phase": run_status.get("current_phase") or _infer_phase(artifact_files),
             "has_supervisor_note": has_note,
-            "run_status": status_val,  # running/completed/failed/crashed/stuck/unknown
+            "run_status": status_val,
             "started_at": run_status.get("started_at", ""),
             "ended_at": run_status.get("ended_at", ""),
             "last_activity_age_s": activity_age_s,
             "stuck": stuck,
+            "urgent_pending": urgent_pending,
+            "urgent_highest": urgent_highest,
         })
 
     entries.sort(key=lambda e: e["last_modified"], reverse=True)
@@ -308,31 +329,64 @@ def read_run_artifact(run_name: str, filename: str) -> str:
     return content
 
 
+_VALID_URGENCY = {"normal", "high", "critical"}
+
+
 @tool
-def inject_research_note(run_name: str, note: str) -> str:
+def inject_research_note(run_name: str, note: str, urgency: str = "normal") -> str:
     """Write a supervisor note to a running research session.
 
-    The note is saved to {run_dir}/supervisor-note.md. The main agent reads
-    this file on its next context load (via the workspace context mechanism).
-    Successive calls APPEND to the note file with a timestamp header.
+    The note is saved to {run_dir}/supervisor-note.md and surfaced to the main
+    agent via `report_phase` on its next phase boundary (see V139). Successive
+    calls APPEND to the note file with a timestamp header.
 
     Args:
         run_name: Name of the run to inject into (e.g. 'kv-routing-v2')
         note: The guidance to inject (e.g. 'Focus on layer-adaptive methods only')
+        urgency: One of:
+            - "normal" (default) — routine guidance, surfaced next phase
+            - "high" — marked [URGENCY: HIGH], agent told to prioritize
+            - "critical" — marked [URGENCY: CRITICAL], re-surfaced even if
+              previously seen, agent told to halt current work and address
     """
+    if urgency not in _VALID_URGENCY:
+        return f"Error: urgency must be one of {sorted(_VALID_URGENCY)}, got {urgency!r}"
+
     run_dir = _run_dir(run_name)
     if not run_dir.exists():
         return f"Error: Run '{run_name}' not found"
 
     note_path = run_dir / "supervisor-note.md"
-    ts = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
-    header = f"\n\n---\n## Supervisor Note — {ts}\n\n"
+    # Seconds precision — minute-only timestamps collide with sub-second
+    # supervisor_note_seen_at watermarks and cause notes to be dropped.
+    ts = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
+    urgency_tag = "" if urgency == "normal" else f" [URGENCY: {urgency.upper()}]"
+    header = f"\n\n---\n## Supervisor Note — {ts}{urgency_tag}\n\n"
     with open(note_path, "a", encoding="utf-8") as f:
         if not note_path.exists() or note_path.stat().st_size == 0:
             f.write(f"# Supervisor Notes for run: {run_name}\n")
         f.write(header + note.strip() + "\n")
 
-    return f"Note injected to {note_path}. The research agent will see it on next context load."
+    # For critical urgency, clear the seen_at watermark so report_phase
+    # re-surfaces the note even if the agent already saw earlier content.
+    if urgency == "critical":
+        status_path = run_dir / ".run-status.json"
+        if status_path.exists():
+            try:
+                data = json.loads(status_path.read_text(encoding="utf-8"))
+                data["supervisor_note_seen_at"] = 0.0
+                status_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            except Exception:
+                pass
+
+    msg = f"Note injected to {note_path}"
+    if urgency == "normal":
+        msg += ". Agent will see it on next phase boundary."
+    elif urgency == "high":
+        msg += ". Marked HIGH urgency — agent told to prioritize on next phase boundary."
+    else:  # critical
+        msg += ". Marked CRITICAL — watermark cleared so it will re-surface; agent told to halt current work."
+    return msg
 
 
 @tool
@@ -420,14 +474,36 @@ def report_phase(phase: str) -> str:
 
         msg = f"Phase reported: {phase}"
         if note_surfaced:
+            # Detect the highest-urgency marker in the surfaced block
+            has_critical = "[URGENCY: CRITICAL]" in note_surfaced
+            has_high = "[URGENCY: HIGH]" in note_surfaced
+            if has_critical:
+                banner_top = "🚨 🚨 🚨  CRITICAL SUPERVISOR NOTES — STOP AND READ  🚨 🚨 🚨"
+                trailer = (
+                    "CRITICAL-urgency notes OVERRIDE the current phase plan. "
+                    "Before proceeding with any tool call, revise your approach to address "
+                    "the supervisor's concerns. If the guidance conflicts with current work, "
+                    "the supervisor's instruction wins."
+                )
+            elif has_high:
+                banner_top = "⚠ ⚠ ⚠  HIGH-URGENCY SUPERVISOR NOTES  ⚠ ⚠ ⚠"
+                trailer = (
+                    "HIGH-urgency notes mean the supervisor has identified a correction that "
+                    "should be applied before the current phase continues. Adjust your plan "
+                    "accordingly and acknowledge in your reasoning."
+                )
+            else:
+                banner_top = "── ⚠ NEW SUPERVISOR NOTES (read carefully before continuing) ──"
+                trailer = (
+                    "These notes were injected by a human supervisor while this run was active. "
+                    "Incorporate the guidance into the current phase — do not treat it as optional."
+                )
             msg += (
-                "\n\n"
-                "── ⚠ NEW SUPERVISOR NOTES (read carefully before continuing) ──\n"
+                f"\n\n{banner_top}\n"
                 f"{note_surfaced}\n"
                 "── end of supervisor notes ──\n"
                 "\n"
-                "These notes were injected by a human supervisor while this run was active. "
-                "Incorporate the guidance into the current phase — do not treat it as optional."
+                f"{trailer}"
             )
         return msg
     except Exception as exc:
@@ -445,20 +521,20 @@ def _extract_new_notes(raw: str, last_seen_ts: float) -> str:
 
     sections = _re.split(r"(?m)^(?=## Supervisor Note)", raw)
     kept: list[str] = []
+    # Support both "YYYY-MM-DD HH:MM UTC" (legacy) and "YYYY-MM-DD HH:MM:SS UTC"
+    _ts_pattern = _re.compile(
+        r"## Supervisor Note\s*[—-]\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}(?::\d{2})?)\s*UTC",
+    )
     for sec in sections:
-        m = _re.search(
-            r"## Supervisor Note\s*[—-]\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})\s*UTC",
-            sec,
-        )
+        m = _ts_pattern.search(sec)
         if not m:
             continue  # skip preamble / non-note sections
         try:
-            dt = datetime.strptime(
-                f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M"
-            ).replace(tzinfo=UTC)
+            tstr = m.group(2)
+            fmt = "%Y-%m-%d %H:%M:%S" if tstr.count(":") == 2 else "%Y-%m-%d %H:%M"
+            dt = datetime.strptime(f"{m.group(1)} {tstr}", fmt).replace(tzinfo=UTC)
             if last_seen_ts <= 0 or dt.timestamp() > last_seen_ts:
                 kept.append(sec.strip())
         except Exception:
-            # Can't parse timestamp — surface conservatively
             kept.append(sec.strip())
     return "\n\n".join(kept)

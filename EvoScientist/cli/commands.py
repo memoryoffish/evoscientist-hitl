@@ -1066,7 +1066,15 @@ def runs_list(
     for r in runs:
         rd = runs_dir / r["run_name"]
         size = _format_size(_run_size(rd)) if rd.exists() else "?"
-        note_flag = "📋" if r.get("has_supervisor_note") else ""
+        # V142: elevated icons for urgent pending notes
+        if r.get("urgent_highest") == "critical":
+            note_flag = "🚨"
+        elif r.get("urgent_highest") == "high":
+            note_flag = "⚠"
+        elif r.get("has_supervisor_note"):
+            note_flag = "📋"
+        else:
+            note_flag = ""
         rs = r.get("run_status", "unknown")
         # V141: override status styling when stuck
         if r.get("stuck"):
