@@ -3815,6 +3815,19 @@ def runs_prep_note(
     run_dir = runs_root / run_name
     note_path = run_dir / "supervisor-note.md"
 
+    # Read ideation-memory.md lessons — populated by `runs reflect`
+    from ..paths import MEMORY_DIR as _MEM_DIR_PN
+    _mem_path_pn = Path(_MEM_DIR_PN) / "ideation-memory.md"
+    ideation_sections: list[str] = []
+    if _mem_path_pn.exists():
+        _mem_text = _mem_path_pn.read_text(errors="replace")
+        _raw_secs = re.split(r"(?=^## \d{4}-\d{2}-\d{2})", _mem_text, flags=re.MULTILINE)
+        for _sec in _raw_secs:
+            _sec = _sec.strip()
+            if _sec and re.match(r"## \d{4}-\d{2}-\d{2}", _sec):
+                ideation_sections.append(_sec)
+        ideation_sections = ideation_sections[-3:]  # keep most recent 3
+
     if note_path.exists() and not force:
         console.print(f"[yellow]supervisor-note.md already exists in '{run_name}'. Use --force to overwrite.[/yellow]")
         raise typer.Exit(1)
@@ -3956,6 +3969,13 @@ def runs_prep_note(
             lines.append(f"- {gap_name}  *(mentioned in {count_str})*")
         lines.append("")
 
+    if ideation_sections:
+        lines += ["## Lessons from Past Runs (ideation-memory.md)",
+                  "*Automatically extracted by `runs reflect` — use these to guide ideation:*", ""]
+        for _ls in ideation_sections:
+            lines.append(_ls)
+            lines.append("")
+
     # Quality feedback from graded runs
     if runs_root.is_dir():
         run_grades: list[dict] = []
@@ -4030,8 +4050,12 @@ def runs_prep_note(
     n_topics = len([l for l in topic_runs if l != "(other)"])
     n_methods = len(all_method_names)
     n_gaps = len(top_gaps_list)
+    n_lessons = len(ideation_sections)
     console.print(f"[green]✓ Written:[/green] {note_path}")
-    console.print(f"  Portfolio context: {n_topics} topics, {n_methods} methods, {n_gaps} gaps")
+    lessons_str = f", {n_lessons} lesson block{'s' if n_lessons != 1 else ''}" if n_lessons else ""
+    console.print(f"  Portfolio context: {n_topics} topics, {n_methods} methods, {n_gaps} gaps{lessons_str}")
+    if n_lessons == 0 and _mem_path_pn.exists() is False:
+        console.print(f"  [dim]Tip: run `evoscientist runs reflect` after each run to populate ideation-memory.md[/dim]")
     console.print(f"  [dim]The agent will read this at every Phase transition.[/dim]")
 
 

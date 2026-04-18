@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V118, loop continues)
+**Status:** Active (V120, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -147,6 +147,7 @@ Improvements to the research pipeline's output quality and compliance.
 | `runs funnel` (V113 upgrade) | V113 | Health warnings at funnel bottom: ⚠ if sketches <10 (V85 target 15-20), ⚠ if Phase 3 entry >8 (V95 GATE), Tip if no PA drops (V89 check); per-run immediate diagnostics |
 | `runs compare` | V115 | Side-by-side metrics comparison: Grade/PASS%/Critic/funnel counts/Kill%/Surv% for two runs; completes matrix with runs diff + runs trend + runs funnel --all |
 | `runs reflect` | V117 | Post-run reflection: extracts kill patterns + surviving methods → appends lesson block to memory/ideation-memory.md; closes pre-inject→execute→post-reflect learn loop |
+| `runs prep-note` (V119 upgrade) | V119 | Now reads memory/ideation-memory.md and injects most recent 3 lesson blocks into supervisor-note.md; closes learn loop consumption side — lessons from runs reflect feed back into next run's agent context |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -216,6 +217,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V114 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V113 |
 | V116 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V115 |
 | V118 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V117 |
+| V120 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V119 |
 
 ---
 

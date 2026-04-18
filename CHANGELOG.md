@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V120 — CHANGELOG/RETROSPECTIVE to V119 (2026-04-18)
+
+CHANGELOG updated with V119-V120. RETROSPECTIVE updated to V120.
+
+## V119 — runs prep-note: inject ideation-memory.md lessons (2026-04-18)
+
+`runs prep-note` now reads `memory/ideation-memory.md` (populated by `runs reflect`)
+and injects the most recent 3 lesson blocks into `supervisor-note.md` as a new
+"Lessons from Past Runs" section. Console output now shows lesson block count.
+If ideation-memory.md is absent, a tip is shown. Closes the learn loop consumption
+side: lessons written by `runs reflect` are now automatically fed back into the
+next run's agent context via supervisor-note.md.
+
 ## V118 — CHANGELOG/RETROSPECTIVE to V117 (2026-04-18)
 
 CHANGELOG updated with V117-V118. RETROSPECTIVE updated to V118.
