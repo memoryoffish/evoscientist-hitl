@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V130, loop continues)
+**Status:** Active (V132, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -108,6 +108,7 @@ Extract insight from completed runs without re-running them.
 | `runs dashboard` | V56 | Single-screen overview: mini leaderboard + topic distribution + method survival + next-run suggestion |
 | `runs suggest --generate-prompt` | V59 | Generates ready-to-paste run prompt from portfolio gap analysis; includes suggested run name + launch command |
 | `runs suggest --generate-prompt` (V71 upgrade) | V71 | Launch workflow now shows 3-step pipeline: save prompt → `runs prep-note <name>` → launch; V59+V63+V67 portfolio chain surfaced as one copy-paste block |
+| `runs suggest --generate-prompt` (V131 upgrade) | V131 | Launch workflow updated to use `runs new` (V123) + adds `runs reflect` post-run step; complete 3-command lifecycle: new → launch → reflect |
 | `runs new` | V123 | One-command run setup: mkdir + runs prep-note + launch hint; fails if run exists; replaces 3-step workflow with 1 command |
 | `runs dashboard --watch` | V61 | Dual-mode dashboard: CLI one-shot output OR Rich Live full-screen auto-refresh (`--interval`, default 30s) |
 | `runs prep-note` | V63 | Pre-inject portfolio context supervisor note before run start; agent sees explored topics, tried methods, research gaps |
@@ -228,6 +229,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V126 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V125 |
 | V128 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V127 |
 | V130 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V129 |
+| V132 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V131 |
 
 ---
 

@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V132 — CHANGELOG/RETROSPECTIVE to V131 (2026-04-18)
+
+CHANGELOG updated with V131-V132. RETROSPECTIVE updated to V132.
+
+## V131 — `runs suggest --generate-prompt` workflow update (2026-04-18)
+
+Updated `runs suggest --generate-prompt` launch workflow from 3 steps
+(save prompt / runs prep-note / launch) to 2 steps + post-run:
+(runs new / launch / runs reflect). Step 2 now uses `evoscientist runs new`
+(V123) which combines directory creation + prep-note into one command. Added
+`evoscientist runs reflect <name>` as a post-run step to complete the learn
+loop lifecycle. The complete run lifecycle is now 3 commands: new → launch → reflect.
+
 ## V130 — CHANGELOG/RETROSPECTIVE to V129 (2026-04-18)
 
 CHANGELOG updated with V129-V130. RETROSPECTIVE updated to V130.
