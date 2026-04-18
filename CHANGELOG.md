@@ -4,6 +4,20 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V116 — CHANGELOG/RETROSPECTIVE to V115 (2026-04-18)
+
+CHANGELOG updated with V115-V116. RETROSPECTIVE updated to V116.
+
+## V115 — runs compare: side-by-side metrics comparison of two runs (2026-04-18)
+
+New `runs compare <run1> <run2>` command: structured side-by-side table showing
+Grade / PASS% / Critic avg / Sketches / PA drops / Pre-triage / Cryst-K / Critic-K /
+Phase 3 survivors / EP total / Final PASS / Kill% / Survival% for both runs.
+Green highlights for PASS%≥40%, Critic≥7.0, Kill%≥30%, surv≥3, PASS≥1.
+Uses existing helpers (_collect_funnel, _parse_expert_panel, _parse_critic_review,
+_score_to_grade, _GRADE_COLORS). Completes the run comparison matrix:
+runs diff (text) + runs compare (metrics) + runs trend (chronological) + runs funnel --all (portfolio).
+
 ## V114 — CHANGELOG/RETROSPECTIVE to V113 (2026-04-18)
 
 CHANGELOG updated with V113-V114. RETROSPECTIVE updated to V114.

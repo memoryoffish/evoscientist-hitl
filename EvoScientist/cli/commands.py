@@ -4948,6 +4948,132 @@ def runs_trend(
     console.print("[dim]Sorted oldest-first. Grade = 40% PASS + 30% Critic + 20% Artifacts. Kill% = all kills / all ideas.[/dim]\n")
 
 
+@runs_app.command("compare")
+def runs_compare(
+    run_a: Annotated[str, typer.Argument(help="First run (baseline)")],
+    run_b: Annotated[str, typer.Argument(help="Second run (comparison)")],
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
+):
+    """Side-by-side metrics comparison of two runs.
+
+    \b
+    Shows funnel stats, grade, PASS%, critic avg, kill rates — one column per run.
+    Use to compare different topic configs, prompt versions, or topic choices.
+
+    \b
+    Example:
+      evoscientist runs compare kv-cache-v1 kv-routing-v1
+    """
+    runs_root = _get_runs_dir(workdir)
+
+    def _collect_run_stats(run_name: str) -> dict:
+        run_dir = runs_root / run_name
+        if not run_dir.exists():
+            return {"error": f"Run not found: {run_name}"}
+        art_dir = run_dir / "artifacts"
+        if not art_dir.exists():
+            return {"error": f"No artifacts in {run_name}"}
+        topic_dirs = [d for d in art_dir.iterdir() if d.is_dir()]
+        td = max(topic_dirs, key=lambda d: d.stat().st_mtime) if topic_dirs else None
+
+        ep_pass = ep_total = 0
+        critic_scores: list[float] = []
+        if td:
+            for ep in td.glob("expert-panel-review*.md"):
+                vd = _parse_expert_panel(ep.read_text(errors="replace"))
+                ep_pass += vd.get("pass_", 0)
+                ep_total += vd.get("total", 0)
+            for cf in td.rglob("critic-*.md"):
+                p = _parse_critic_review(cf.read_text(errors="replace"))
+                s = p.get("avg_score")
+                if s is not None:
+                    critic_scores.append(float(s))
+
+        f = _collect_funnel(art_dir)
+        total_k = f.get("cryst_k", 0) + f.get("critic_k", 0) + f.get("pretriage", 0) + f.get("pa_drops", 0)
+        denom = f.get("sketches", 0) or (f.get("phase3_surv", 0) + total_k)
+
+        pass_pct = ep_pass / ep_total * 100 if ep_total > 0 else None
+        critic_avg = sum(critic_scores) / len(critic_scores) if critic_scores else None
+        kill_pct = total_k / denom * 100 if denom > 0 else None
+        surv_pct = f.get("phase3_surv", 0) / f["sketches"] * 100 if f.get("sketches") else None
+
+        # Grade
+        grade = None
+        if ep_total > 0 and critic_avg is not None:
+            artifact_score = sum(
+                1 for fn in ["landscape.md", "deep-analysis.md", "questions.md",
+                             "crystallized-methods.md", "expert-panel-review.md",
+                             "summary.md", "report.md", "summary-plain.md"]
+                if td and (td / fn).exists()
+            ) / 8 * 100
+            composite = (pass_pct or 0) * 0.40 + (critic_avg * 10) * 0.30 + artifact_score * 0.20
+            grade = _score_to_grade(composite)
+
+        return {
+            "grade": grade, "pass_pct": pass_pct, "critic_avg": critic_avg,
+            "kill_pct": kill_pct, "surv_pct": surv_pct,
+            "sketches": f.get("sketches", 0), "pa_drops": f.get("pa_drops", 0),
+            "pretriage": f.get("pretriage", 0), "cryst_k": f.get("cryst_k", 0),
+            "critic_k": f.get("critic_k", 0), "phase3_surv": f.get("phase3_surv", 0),
+            "final_pass": f.get("final_pass", 0), "ep_total": ep_total,
+        }
+
+    def _fmt(val: object, suffix: str = "", hi_color: str = "green", lo_thresh: float | None = None) -> str:
+        if val is None:
+            return "[dim]—[/dim]"
+        if isinstance(val, float):
+            s = f"{val:.0f}{suffix}"
+        else:
+            s = f"{val}{suffix}"
+        if lo_thresh is not None and isinstance(val, (int, float)) and val >= lo_thresh:
+            return f"[{hi_color}]{s}[/{hi_color}]"
+        return s
+
+    sa = _collect_run_stats(run_a)
+    sb = _collect_run_stats(run_b)
+
+    if "error" in sa:
+        console.print(f"[red]{sa['error']}[/red]")
+        raise typer.Exit(1)
+    if "error" in sb:
+        console.print(f"[red]{sb['error']}[/red]")
+        raise typer.Exit(1)
+
+    tbl = Table(title=f"Run Comparison: {run_a}  vs  {run_b}", show_header=True, header_style="bold")
+    tbl.add_column("Metric", min_width=22)
+    tbl.add_column(run_a, justify="right", min_width=14)
+    tbl.add_column(run_b, justify="right", min_width=14)
+
+    def row(label: str, key: str, suffix: str = "", lo_thresh: float | None = None) -> None:
+        va = sa.get(key)
+        vb = sb.get(key)
+        tbl.add_row(label, _fmt(va, suffix, lo_thresh=lo_thresh), _fmt(vb, suffix, lo_thresh=lo_thresh))
+
+    grade_a = sa.get("grade") or "—"
+    grade_b = sb.get("grade") or "—"
+    ga_col = _GRADE_COLORS.get(grade_a, "white")
+    gb_col = _GRADE_COLORS.get(grade_b, "white")
+    tbl.add_row("Grade", f"[{ga_col}]{grade_a}[/{ga_col}]", f"[{gb_col}]{grade_b}[/{gb_col}]")
+
+    row("PASS%",              "pass_pct",     "%",  lo_thresh=40)
+    row("Critic avg",         "critic_avg",   "",   lo_thresh=7.0)
+    row("Sketches",           "sketches")
+    row("Prior Art drops",    "pa_drops")
+    row("Pre-triage cuts",    "pretriage")
+    row("Crystallizer kills", "cryst_k")
+    row("Critic kills",       "critic_k")
+    row("Phase 3 survivors",  "phase3_surv",  "",   lo_thresh=3)
+    row("Expert Panel total", "ep_total")
+    row("Final PASS",         "final_pass",   "",   lo_thresh=1)
+    row("Kill%",              "kill_pct",     "%",  lo_thresh=30)
+    row("Survival%",          "surv_pct",     "%")
+
+    console.print()
+    console.print(tbl)
+    console.print("[dim]Grade = 40% PASS + 30% Critic + 20% Artifacts. Kill%≥30% and PASS%≥40% are highlighted green.[/dim]\n")
+
+
 @runs_app.command("brief")
 def runs_brief(
     run_name: Annotated[str | None, typer.Argument(help="Run name (defaults to most recent)")] = None,
