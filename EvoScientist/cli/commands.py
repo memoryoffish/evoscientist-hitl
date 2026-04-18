@@ -1270,6 +1270,15 @@ def runs_check(
             key=lambda d: d.stat().st_mtime, reverse=True,
         )
 
+        # Load ideation-memory.md to check which runs have been reflected
+        from ..paths import MEMORY_DIR as _MEM_DIR_CHK
+        _mem_check_path = Path(_MEM_DIR_CHK) / "ideation-memory.md"
+        _reflected_runs: set[str] = set()
+        if _mem_check_path.exists():
+            _mem_lines = _mem_check_path.read_text(errors="replace")
+            for _hdr in re.finditer(r"^## \d{4}-\d{2}-\d{2} — (.+)$", _mem_lines, re.MULTILINE):
+                _reflected_runs.add(_hdr.group(1).strip())
+
         rows: list[tuple] = []
         for run_dir in run_dirs:
             topic_dir = _get_topic_dir(run_dir)
@@ -1279,14 +1288,18 @@ def runs_check(
             total = len(checks)
             pass_count = sum(1 for _, _, f in checks if f)
             mandatory_fails = [lbl for lbl, m, f in checks if m and not f]
-            rows.append((run_dir.name, pass_count, total, mandatory_fails))
+            is_complete = (topic_dir / "summary.md").exists()
+            reflected = run_dir.name in _reflected_runs
+            rows.append((run_dir.name, pass_count, total, mandatory_fails, is_complete, reflected))
 
         table = Table(title=f"Pipeline Completeness — {len(rows)} runs", show_header=True)
         table.add_column("Run", no_wrap=True)
         table.add_column("Pass", justify="right", no_wrap=True)
         table.add_column("Missing mandatory items")
+        table.add_column("Reflected?", no_wrap=True)
 
-        for name, passed, total, mfails in rows:
+        unreflected_complete: list[str] = []
+        for name, passed, total, mfails, is_complete, reflected in rows:
             if not mfails:
                 name_str = f"[green]{name}[/green]"
                 miss_str = "[green]✓ all mandatory passed[/green]"
@@ -1296,10 +1309,22 @@ def runs_check(
             else:
                 name_str = f"[red]{name}[/red]"
                 miss_str = "[red]" + ", ".join(mfails) + "[/red]"
-            table.add_row(name_str, f"{passed}/{total}", miss_str)
+            if reflected:
+                refl_str = "[green]✓[/green]"
+            elif is_complete:
+                refl_str = "[yellow]–[/yellow]"
+                unreflected_complete.append(name)
+            else:
+                refl_str = "[dim]·[/dim]"
+            table.add_row(name_str, f"{passed}/{total}", miss_str, refl_str)
 
         console.print()
         console.print(table)
+        if unreflected_complete:
+            console.print(
+                f"[yellow]Tip:[/yellow] {len(unreflected_complete)} completed run(s) not yet reflected — "
+                f"run: [dim]evoscientist runs reflect {unreflected_complete[0]}[/dim]"
+            )
         console.print("[dim]Use 'evoscientist runs check <run>' for per-phase detail[/dim]\n")
         return
 

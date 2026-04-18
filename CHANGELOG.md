@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V128 — CHANGELOG/RETROSPECTIVE to V127 (2026-04-18)
+
+CHANGELOG updated with V127-V128. RETROSPECTIVE updated to V128.
+
+## V127 — `runs check --all`: "Reflected?" column (2026-04-18)
+
+`runs check --all` output gains a 4th column "Reflected?" showing whether each
+completed run has a corresponding entry in memory/ideation-memory.md (written by
+`runs reflect`). Green ✓ = reflected, yellow – = complete but not yet reflected,
+dim · = not yet complete. When unreflected completed runs are detected, a Tip
+message is appended suggesting the runs reflect command. Makes the runs reflect
+workflow discoverable from the most common diagnostic command.
+
 ## V126 — CHANGELOG/RETROSPECTIVE to V125 (2026-04-18)
 
 CHANGELOG updated with V125-V126. RETROSPECTIVE updated to V126.
