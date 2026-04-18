@@ -6103,7 +6103,7 @@ def _main_callback(
     # Snapshot skills into run directory for per-run isolation
     if effective_mode == "run" and workspace_dir:
         snapshot_skills_for_run(workspace_dir)
-        setup_run_log_file(workspace_dir, debug=debug, run_name=name)
+        setup_run_log_file(workspace_dir, debug=False, run_name=name)
 
     if prompt:
         # Single-shot mode: wrap in persistent checkpointer
