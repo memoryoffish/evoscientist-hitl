@@ -1089,6 +1089,26 @@ Each expert (A/B/C/D) is a separate subagent invocation that sees ONLY the ideas
 
 ## Phase 4: Final Synthesis (after expert panel PASS)
 
+```
+╔══════════════════════════════════════════════════════════════════════╗
+║  ⛔ PHASE 4 GATE — VERIFY BEFORE READING FURTHER                    ║
+║                                                                      ║
+║  STEP 1: Open expert-panel-review.md                                ║
+║  STEP 2: Count any idea with panel verdict = REVISE                 ║
+║  STEP 3:                                                             ║
+║    IF REVISE count > 0 AND expert-panel-review-revised.md MISSING:  ║
+║      → DO NOT CONTINUE TO PHASE 4                                   ║
+║      → call report_phase("Phase 3.5-rerev")                        ║
+║      → rewrite REVISE ideas, re-run all 4 experts                   ║
+║      → save result to expert-panel-review-revised.md               ║
+║      → THEN return to this Phase 4 section                          ║
+║    IF re-review exists: use its verdicts (not original panel)        ║
+║    IF no REVISE verdicts: proceed normally                           ║
+║                                                                      ║
+║  Re-review REVISE again → REJECT (no infinite loops)                ║
+╚══════════════════════════════════════════════════════════════════════╝
+```
+
 **Goal:** Produce TWO deliverables — a concise summary.md (the primary read) and a detailed report.md (for deep dives).
 
 ### Steps

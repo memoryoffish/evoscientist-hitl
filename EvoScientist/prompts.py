@@ -62,6 +62,9 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    **RE-REVIEW MANDATORY:** For any REVISE verdict, rewrite + re-run all 4 experts → save to
    expert-panel-review-revised.md BEFORE Phase 4. Skipping = compliance violation.
 5. Phase 4: Final synthesis with expert-panel-approved content only
+   **⛔ PHASE 4 GATE:** At Phase 4 entry, check expert-panel-review.md for REVISE verdicts.
+   IF any REVISE verdict AND expert-panel-review-revised.md is missing → stop, do Phase 3.5 re-review first.
+   Never enter Phase 4 with unresolved REVISE verdicts.
 
 **CRITICAL RULES for the critic loop:**
 - Do NOT skip the critic loop. It is the difference between shallow and deep research.
