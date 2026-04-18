@@ -937,6 +937,7 @@ def runs_callback(ctx: typer.Context):
       topics          Group runs by research area with per-topic statistics
       leaderboard     Rank runs by quality metrics (critic score, PASS rate)
       method-patterns Categorize methods by ML approach type, show survival rates
+      suggest         Recommend next research directions based on portfolio gaps
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2637,24 +2638,10 @@ def runs_topics(
     Example:
       evoscientist runs topics
     """
-    import re as _re
-
-    _TOPIC_KEYWORDS: list[tuple[str, str]] = [
-        ("kv.cache|kvcache|kv_cache", "KV Cache Compression"),
-        ("kv.routing|kv_routing", "KV Routing"),
-        ("speculative.decoding", "Speculative Decoding"),
-        ("ssm|mamba|hybrid", "SSM / Mamba"),
-        ("peft|lora|fine.tun", "PEFT / Fine-Tuning"),
-        ("attention|long.context|ring", "Efficient Attention / Long Context"),
-        ("long.video|video.generation|video.interac", "Long Video"),
-        ("multimodal|vlm|vision", "Multimodal"),
-        ("explainer|explain", "Explainer / Testing"),
-    ]
-
     def _infer_topic(topic_dir_name: str) -> str:
         s = topic_dir_name.lower()
         for pattern, label in _TOPIC_KEYWORDS:
-            if _re.search(pattern, s):
+            if re.search(pattern, s):
                 return label
         return "Other"
 
@@ -2852,6 +2839,21 @@ def runs_leaderboard(
 
 
 # ---------------------------------------------------------------------------
+# Topic keyword patterns (module-level so runs_suggest can share them)
+# ---------------------------------------------------------------------------
+_TOPIC_KEYWORDS: list[tuple[str, str]] = [
+    ("kv.cache|kvcache|kv_cache", "KV Cache Compression"),
+    ("kv.routing|kv_routing", "KV Routing"),
+    ("speculative.decoding", "Speculative Decoding"),
+    ("ssm|mamba|hybrid", "SSM / Mamba"),
+    ("peft|lora|fine.tun", "PEFT / Fine-Tuning"),
+    ("attention|long.context|ring", "Efficient Attention / Long Context"),
+    ("long.video|video.generation|video.interac", "Long Video"),
+    ("multimodal|vlm|vision", "Multimodal"),
+    ("explainer|explain", "Explainer / Testing"),
+]
+
+# ---------------------------------------------------------------------------
 # Method category patterns for runs method-patterns
 # ---------------------------------------------------------------------------
 _METHOD_CATEGORIES: list[tuple[str, str]] = [
@@ -3004,7 +3006,7 @@ def runs_method_patterns(
 
     # Build sorted rows: by total desc
     rows = []
-    for label in dict(_METHOD_CATEGORIES).values():
+    for _, label in _METHOD_CATEGORIES:
         total = cat_total.get(label, 0)
         if total < min_count:
             continue
@@ -3050,6 +3052,195 @@ def runs_method_patterns(
     console.print(tbl)
 
     console.print(f"\n[dim]Surv% = survived critic kill rounds (does not include expert panel PASS rate)[/dim]")
+
+
+@runs_app.command("suggest")
+def runs_suggest(
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    top_gaps: Annotated[int, typer.Option("--top-gaps", help="Max gap suggestions to show")] = 5,
+):
+    """Suggest next research directions based on portfolio gaps.
+
+    \b
+    Analyzes completed runs to identify:
+    - Underexplored research topics (low run count or low PASS rate)
+    - Method categories with few experiments
+    - High-value gaps mentioned across gap-map.md files
+
+    \b
+    Examples:
+      evoscientist runs suggest
+      evoscientist runs suggest --top-gaps 3
+    """
+    runs_root = _get_runs_dir(workdir)
+    if not runs_root.is_dir():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    console.print("\n[bold]Research Portfolio Suggestions[/bold]\n")
+
+    # ── Section 1: Topic coverage ──────────────────────────────────────────
+    # Reuse topic logic inline (simplified)
+    topic_runs: dict[str, list[str]] = {}
+    topic_pass: dict[str, int] = {}
+    topic_total: dict[str, int] = {}
+
+    compiled_topics = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _TOPIC_KEYWORDS]
+
+    for run_dir in sorted(runs_root.iterdir()):
+        if not run_dir.is_dir():
+            continue
+        art_dir = run_dir / "artifacts"
+        if not art_dir.is_dir():
+            continue
+        label_matched: str | None = None
+        for subdir in art_dir.iterdir():
+            if not subdir.is_dir():
+                continue
+            for pat, label in compiled_topics:
+                if pat.search(subdir.name):
+                    label_matched = label
+                    break
+            if label_matched:
+                break
+        cat = label_matched or "(other)"
+        topic_runs.setdefault(cat, []).append(run_dir.name)
+
+        # expert panel stats
+        ep = art_dir.rglob("expert-panel-review.md")
+        for epf in ep:
+            vd = _parse_expert_panel(epf.read_text(errors="replace"))
+            topic_pass[cat] = topic_pass.get(cat, 0) + vd.get("pass_", 0)
+            topic_total[cat] = topic_total.get(cat, 0) + vd.get("total", 0)
+
+    # Topics with 0–1 runs
+    sparse_topics = [(label, len(runs)) for label, runs in topic_runs.items()
+                     if len(runs) <= 1 and label != "(other)"]
+    sparse_topics.sort(key=lambda x: x[1])
+
+    # Topics with low PASS rate and ≥2 runs
+    low_pass_topics = []
+    for label, runs in topic_runs.items():
+        if len(runs) < 2 or label == "(other)":
+            continue
+        total = topic_total.get(label, 0)
+        if total == 0:
+            continue
+        rate = topic_pass.get(label, 0) / total * 100
+        if rate < 25:
+            low_pass_topics.append((label, rate, len(runs)))
+    low_pass_topics.sort(key=lambda x: x[1])
+
+    console.print("[bold cyan]1. Underexplored Topics[/bold cyan]")
+    if sparse_topics:
+        for label, cnt in sparse_topics[:4]:
+            cnt_str = "0 runs" if cnt == 0 else f"only {cnt} run"
+            console.print(f"   • [yellow]{label}[/yellow] — {cnt_str} so far")
+    else:
+        console.print("   [dim]All known topics have ≥2 runs.[/dim]")
+
+    if low_pass_topics:
+        console.print("\n[bold cyan]2. Topics Needing More Exploration (Low PASS Rate)[/bold cyan]")
+        for label, rate, n_runs in low_pass_topics[:3]:
+            console.print(f"   • [yellow]{label}[/yellow] — {rate:.0f}% PASS across {n_runs} runs  (consider fresh angle)")
+
+    # ── Section 2: Method category gaps ───────────────────────────────────
+    # Read method-patterns data inline
+    _FMT_A = re.compile(r"###\s+(✅|🔄|❌)\s+(?:METHOD|SKETCH)\s+\d+:\s+(.+)")
+    _FMT_B = re.compile(r"###\s+Idea\s+\d+:\s+(.+)")
+    _FMT_C = re.compile(r"###\s+M\d+:\s+(.+)")
+    _DESC_STOP2 = re.compile(r"^###\s+|^---")
+    _EXEC_ROW2 = re.compile(r"\*\*KILLED\*\*[^|]*\|[^|]*\|([^|]+)\|")
+
+    def _count_methods_by_category(cm_path: Path) -> list[str]:
+        """Return list of method names (all statuses) from a crystallized-methods.md."""
+        try:
+            text = cm_path.read_text(errors="replace")
+        except OSError:
+            return []
+        killed_m_nums: set[str] = set()
+        for row_m in _EXEC_ROW2.finditer(text):
+            for m_m in re.finditer(r"\bM(\d+)\b", row_m.group(1)):
+                killed_m_nums.add(m_m.group(1))
+        names = []
+        for line in text.splitlines():
+            for pat in (_FMT_A, _FMT_B, _FMT_C):
+                m = pat.match(line)
+                if m:
+                    raw = m.group(2) if pat is _FMT_A else m.group(1)
+                    names.append(raw.strip())
+                    break
+        return names
+
+    all_method_names: list[str] = []
+    for cm_path in runs_root.rglob("crystallized-methods.md"):
+        all_method_names.extend(_count_methods_by_category(cm_path))
+
+    compiled_cats = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _METHOD_CATEGORIES]
+    cat_counts: dict[str, int] = {}
+    for name in all_method_names:
+        matched = False
+        for pat, label in compiled_cats:
+            if pat.search(name):
+                cat_counts[label] = cat_counts.get(label, 0) + 1
+                matched = True
+                break
+        if not matched:
+            cat_counts["(other)"] = cat_counts.get("(other)", 0) + 1
+
+    untried_cats = [label for _, label in _METHOD_CATEGORIES
+                    if cat_counts.get(label, 0) == 0]
+    rare_cats = [(label, cat_counts.get(label, 0)) for _, label in _METHOD_CATEGORIES
+                 if 0 < cat_counts.get(label, 0) <= 2]
+
+    console.print("\n[bold cyan]3. Method Categories with Few Experiments[/bold cyan]")
+    shown = 0
+    for label in untried_cats[:3]:
+        console.print(f"   • [yellow]{label}[/yellow] — never tried yet")
+        shown += 1
+    for label, cnt in sorted(rare_cats, key=lambda x: x[1])[:3 - shown]:
+        console.print(f"   • [yellow]{label}[/yellow] — only {cnt} method(s) tried")
+    if shown == 0 and not rare_cats:
+        console.print("   [dim]All method categories have ≥3 experiments.[/dim]")
+
+    # ── Section 3: Top gaps from gap-map.md files ─────────────────────────
+    _GAP_HDR = re.compile(r"###\s+Gap\s+\d+:\s+(.+)")
+    gap_mentions: dict[str, int] = {}
+
+    for gm_path in runs_root.rglob("gap-map.md"):
+        for line in gm_path.read_text(errors="replace").splitlines():
+            m = _GAP_HDR.match(line)
+            if m:
+                gap_name = m.group(1).strip()
+                # Normalize: strip parenthetical axis info
+                base = re.split(r"\s*\(", gap_name)[0].strip()
+                gap_mentions[base] = gap_mentions.get(base, 0) + 1
+
+    # Sort by frequency (cross-run mentions = higher priority)
+    top_gaps_list = sorted(gap_mentions.items(), key=lambda x: -x[1])[:top_gaps]
+
+    console.print(f"\n[bold cyan]4. High-Value Gaps from gap-map.md (cross-run)[/bold cyan]")
+    if top_gaps_list:
+        for gap_name, count in top_gaps_list:
+            count_str = f"mentioned in {count} run{'s' if count > 1 else ''}"
+            console.print(f"   • [yellow]{gap_name}[/yellow]  [dim]({count_str})[/dim]")
+    else:
+        console.print("   [dim]No gap-map.md files found.[/dim]")
+
+    # ── Summary recommendation ─────────────────────────────────────────────
+    console.print("\n[dim]─────────────────────────────────────────────────────[/dim]")
+    console.print("[bold]Recommended next run prompt focus:[/bold]")
+    if untried_cats:
+        rec_cat = untried_cats[0]
+        console.print(f"  → Try [bold yellow]{rec_cat}[/bold yellow] methods (never explored in this portfolio)")
+    elif sparse_topics:
+        rec_topic = sparse_topics[0][0]
+        console.print(f"  → Explore [bold yellow]{rec_topic}[/bold yellow] topic (underrepresented in portfolio)")
+    elif top_gaps_list:
+        rec_gap = top_gaps_list[0][0]
+        console.print(f"  → Address gap: [bold yellow]{rec_gap}[/bold yellow]")
+    else:
+        console.print("  → Portfolio is well-rounded. Consider a new topic entirely.")
 
 
 # =============================================================================
