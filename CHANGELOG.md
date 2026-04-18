@@ -4,6 +4,30 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V70 — CHANGELOG/RETROSPECTIVE to V69 (2026-04-18)
+
+CHANGELOG updated with V69-V70. RETROSPECTIVE updated to V70.
+
+## V69 — `runs grade` Automated Quality Letter Grading (2026-04-18)
+
+New `evoscientist runs grade <run-name>` command that assigns letter grades (A+ to F)
+to completed runs based on 4 weighted dimensions:
+
+| Dimension | Weight | Scoring |
+|-----------|--------|---------|
+| Expert Panel PASS rate | 40% | PASS/total × 100 |
+| Critic avg score | 30% | avg × 10 |
+| Artifact completeness | 20% | mandatory files present/total |
+| Re-review compliance | 10% | REVISE without revised.md → 0pts |
+
+Grade thresholds calibrated for research evaluation (50% PASS + 6.0 critic = B-).
+`--all` flag shows all completed runs sorted by grade; omits runs without expert panel.
+
+```bash
+evoscientist runs grade kv-routing-v1
+evoscientist runs grade --all
+```
+
 ## V68 — CHANGELOG/RETROSPECTIVE to V67 (2026-04-18)
 
 CHANGELOG updated with V67-V68. RETROSPECTIVE updated to V68.
