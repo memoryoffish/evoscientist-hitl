@@ -1,7 +1,7 @@
-# EvoScientist Framework Improvements — V1-V43 Retrospective
+# EvoScientist Framework Improvements — V1-V45 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V43, loop continues)
+**Status:** Active (V45, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -92,6 +92,7 @@ Extract insight from completed runs without re-running them.
 | `runs similar` | V38 | Cross-run TF-IDF method deduplication; handles V3+ and early Idea N formats |
 | `runs search` | V40 | Full-text regex search across all run artifacts, keyword highlighting, context lines |
 | `runs search --type` | V42 | 10 predefined artifact type filters (critic, expert, summary, methods, …) |
+| `runs export` | V44 | JSON export of run metadata + analytics (expert panel, critic scores, artifact list) |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
@@ -138,6 +139,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V39 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V38; `runs --help` lists all 10 commands |
 | V41 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V40; `runs --help` lists `search` |
 | V43 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V42 |
+| V45 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V44 |
 
 ---
 

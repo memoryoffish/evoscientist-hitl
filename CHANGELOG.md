@@ -4,6 +4,23 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V45 — CHANGELOG/RETROSPECTIVE to V44 (2026-04-18)
+
+CHANGELOG updated with V44-V45. RETROSPECTIVE updated to V45.
+
+## V44 — `runs export` Run Metadata JSON Export (2026-04-18)
+
+New `evoscientist runs export [run]` command: exports run metadata + analytics
+to JSON. Fields: name, status, phase, artifact_count, expert_panel verdicts,
+critic_rounds, critic_avg_score, log_bytes. `--output` writes to file,
+`--compact` for minified JSON.
+
+```bash
+evoscientist runs export                     # all runs → stdout
+evoscientist runs export loop-p2-r3          # single run
+evoscientist runs export --output runs.json  # write to file
+```
+
 ## V43 — CHANGELOG/RETROSPECTIVE to V42 (2026-04-18)
 
 CHANGELOG updated with V42-V43 entries. RETROSPECTIVE updated to V43.
