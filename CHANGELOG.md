@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V98 — CHANGELOG/RETROSPECTIVE to V97 (2026-04-18)
+
+CHANGELOG updated with V97-V98. RETROSPECTIVE updated to V98.
+
+## V97 — prompts.py: sync V89 Prior Art check + V95 Phase 3 GATE to main prompt (2026-04-18)
+
+prompts.py Phase 2.5 and Phase 3 descriptions now reference the V89 Prior Art Vicinity
+check (⚠️ MANDATORY 2-arXiv-searches per sketch, ≥30% kill target, log to killed-ideas.md)
+and V95 Phase 3 pre-triage GATE (cut to ≤8 before iteration 1). Creates dual enforcement:
+prompts.py (seen by orchestrator before SKILL.md) + SKILL.md (detailed instructions).
+
 ## V96 — CHANGELOG/RETROSPECTIVE to V95 (2026-04-18)
 
 CHANGELOG updated with V95-V96. RETROSPECTIVE updated to V96.

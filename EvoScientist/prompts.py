@@ -32,7 +32,14 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    Reject "大套" observations like "attention is sparse" — demand specifics: which layer,
    which head, what's the exact number, why is it surprising?
    Questioner stops at hypothesis + experiment. Method crystallization is a separate step.
+   **⚠️ Prior Art Vicinity check (MANDATORY):** For each Q3 method sketch, run 2 arXiv
+   searches before finalizing. If a paper fully implements the proposed method: DROP the
+   sketch immediately. Target: ≥30% of sketches killed here (pre-Phase-3 kill rate).
+   Log drops to killed-ideas.md `## Prior Art Vicinity Drops` section.
 3. Phase 3: **CRITIC LOOP** (THE CORE) — each iteration runs:
+   **⛔ PHASE 3 GATE (before iteration 1):** Count Phase 2.5 ideas minus Prior Art drops.
+   If > 8 remaining: rank by (mechanism_specificity × insight × feasibility), keep top 8,
+   log cuts to killed-ideas.md `## Pre-Triage Kills` section. Then begin iteration 1.
    a. **method-crystallizer-agent FIRST** — forces question chains into concrete METHODs.
       Kills pure characterization ("measure X") and replication ("apply X to Y").
       Searches arXiv/S2 for the PROPOSED METHOD. Expect ≥30% kill rate.

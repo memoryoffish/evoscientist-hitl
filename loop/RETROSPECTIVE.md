@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V96, loop continues)
+**Status:** Active (V98, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -133,6 +133,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V89 | Phase 2.5 Prior Art Vicinity check (MANDATORY): each Q3 method sketch runs 2 arXiv searches before finalizing; DROP if full duplicate found; target ≥30% pre-Phase-3 kill rate |
 | V93 | Complete kill audit trail: pre-triage cuts + Prior Art Vicinity drops now logged to killed-ideas.md (new sections); `runs funnel` Phase 3 entry count now accurate |
 | V95 | Phase 3 entry GATE box (same pattern as V65 Phase 4 gate): count Phase 2.5 ideas → subtract PA drops → cut to ≤8 before iteration 1; completes V58 pre-triage enforcement |
+| V97 | prompts.py: sync V89 Prior Art Vicinity check + V95 Phase 3 GATE to main orchestrator prompt — dual-layer enforcement (prompts.py + SKILL.md) |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -191,6 +192,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V92 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V91 |
 | V94 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V93 |
 | V96 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V95 |
+| V98 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V97 |
 
 ---
 
