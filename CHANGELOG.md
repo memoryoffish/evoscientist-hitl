@@ -4,6 +4,16 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V86 — CHANGELOG/RETROSPECTIVE to V85 (2026-04-18)
+
+CHANGELOG updated with V85-V86. RETROSPECTIVE updated to V86.
+
+## V85 — `evoscientist status` shows Grade for completed runs (2026-04-18)
+
+`evoscientist status` now shows a Grade line (A+ to F, color-coded) for completed runs
+with expert panel data: `Grade: B-  (PASS 3/6 = 50%, critic 6.0/10)`.
+Eliminates need to run `runs grade` separately after checking status.
+
 ## V84 — CHANGELOG/RETROSPECTIVE to V83 (2026-04-18)
 
 CHANGELOG updated with V83-V84. RETROSPECTIVE updated to V84.

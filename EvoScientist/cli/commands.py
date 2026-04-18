@@ -716,6 +716,43 @@ def status(
                     f"[{_pstyle}]{len(fails)} fail(s): {_fail_str}[/{_pstyle}]"
                 )
 
+    # Grade for completed runs
+    if run_status == "completed" and arts_path.exists():
+        topic_dirs_g = [d for d in arts_path.iterdir() if d.is_dir()]
+        if topic_dirs_g:
+            td_g = max(topic_dirs_g, key=lambda d: d.stat().st_mtime)
+            ep_pass_g = ep_total_g = 0
+            critic_scores_s: list[float] = []
+            for epf in td_g.glob("expert-panel-review*.md"):
+                vd = _parse_expert_panel(epf.read_text(errors="replace"))
+                ep_pass_g += vd.get("pass_", 0)
+                ep_total_g += vd.get("total", 0)
+            for cf in td_g.rglob("critic-*.md"):
+                pc = _parse_critic_review(cf.read_text(errors="replace"))
+                s = pc.get("avg_score")
+                if s is not None:
+                    critic_scores_s.append(float(s))
+            if ep_total_g > 0:
+                pass_rate_s = ep_pass_g / ep_total_g * 100
+                critic_avg_s = sum(critic_scores_s) / len(critic_scores_s) * 10 if critic_scores_s else 0.0
+                _MANDATORY_G = ["landscape.md", "deep-analysis.md", "questions.md",
+                                "crystallized-methods.md", "expert-panel-review.md",
+                                "summary.md", "report.md", "summary-plain.md", "gap-map.md"]
+                art_pres_g = sum(1 for f in _MANDATORY_G if (td_g / f).exists())
+                art_score_g = art_pres_g / len(_MANDATORY_G) * 100
+                composite_s = pass_rate_s * 0.40 + critic_avg_s * 0.30 + art_score_g * 0.20
+                grade_s = _score_to_grade(composite_s)
+                _GRADE_COLOR_MAP = {
+                    "A+": "bold green", "A": "green", "A-": "green",
+                    "B+": "cyan", "B": "cyan", "B-": "cyan",
+                    "C+": "yellow", "C": "yellow", "C-": "yellow",
+                    "D": "red", "F": "bold red",
+                }
+                gc = _GRADE_COLOR_MAP.get(grade_s, "dim")
+                console.print(f"  Grade:     [{gc}]{grade_s}[/{gc}]  "
+                              f"[dim](PASS {ep_pass_g}/{ep_total_g} = {int(pass_rate_s)}%, "
+                              f"critic {critic_avg_s/10:.1f}/10)[/dim]")
+
     # Supervisor note
     note_file = run_dir / "supervisor-note.md"
     if note_file.exists():

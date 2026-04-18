@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V84, loop continues)
+**Status:** Active (V86, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -46,6 +46,7 @@ A human can now monitor and guide a running pipeline from a second terminal wind
 | V5 | `evoscientist supervise` CLI — list all runs, watch one run, inject guidance, auto-stop on terminal state |
 | V12 | `report_phase(phase)` tool — agent reports current Phase in real time to `.run-status.json` |
 | V22 | `evoscientist status` — top-level quick dashboard, shows latest run status without needing subcommands |
+| `evoscientist status` (V85 upgrade) | V85 | Shows Grade (A+ to F, color-coded) for completed runs with expert panel data |
 
 **Workflow:**
 ```bash
@@ -179,6 +180,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V80 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V79 |
 | V82 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V81 |
 | V84 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V83 |
+| V86 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V85 |
 
 ---
 
