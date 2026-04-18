@@ -284,7 +284,7 @@ evoscientist runs report --all --output ALL.md   # 包含所有状态
 evoscientist runs diff kv-cache-v1 kv-cache-v2
 ```
 
-显示：metadata 对比表、新增/删除 artifact 文件、summary 文本 diff（unified，前 60 行）。
+显示：metadata 对比表、Quality Metrics（Expert Panel PASS率 + Critic avg + Δ）、新增/删除 artifact 文件、summary 文本 diff。
 
 ### 10.7 清理旧 run
 
@@ -293,6 +293,17 @@ evoscientist runs cleanup --older-than 14          # 查看将被删除的（dry
 evoscientist runs cleanup --older-than 14 --yes    # 实际删除
 evoscientist runs delete kv-cache-v0               # 删除单个 run
 ```
+
+### 10.8 查看 run 日志
+
+```bash
+evoscientist runs log                          # 最近 run 最后 80 行
+evoscientist runs log kv-cache-v1 --tail 200
+evoscientist runs log kv-cache-v1 --grep "REVISE"
+evoscientist runs log kv-cache-v1 --phase "Phase 3"
+```
+
+高亮：Phase 转换（cyan）、PASS/REVISE/REJECT（green/yellow/red）、ERROR/Exception（red）。
 
 ---
 
@@ -323,3 +334,142 @@ runs/<name>/
 | `current_phase` | agent 主动报告的当前 Phase（实时，非 artifact 推断） |
 | `phase_updated_at` | `current_phase` 最后更新时间 |
 | `ended_at` | 结束时间戳 |
+
+---
+
+## 12. Analytics — 分析完成的 run
+
+> V17-V82 新增。对完成 Phase 3.5（有 expert panel）的 run 特别有用。
+
+### 12.1 质量评级
+
+```bash
+evoscientist runs grade kv-cache-v1    # 单 run 字母等级 (A+ 到 F)
+evoscientist runs grade --all          # 所有已完成 run，按分数排序
+```
+
+4 维度加权：Expert Panel PASS 率 (40%) + Critic 均分 (30%) + Artifact 完整度 (20%) + Re-review 合规性 (10%)。
+
+### 12.2 Expert Panel 统计
+
+```bash
+evoscientist runs stats               # 跨 run 汇总（PASS/REVISE/REJECT + 合规状态）
+evoscientist runs stats kv-cache-v1   # 单 run 详情（专家关注点 + crystallizer kill rate）
+```
+
+`runs stats <run>` 还显示 crystallizer kill rate（✅/❌ 计数，绿色 ≥30% = 目标达标）。
+
+### 12.3 Critic 分数走势
+
+```bash
+evoscientist runs critic kv-cache-v1  # Phase 3 每轮评分 + ASCII sparkline
+```
+
+### 12.4 Pipeline 完整度检查
+
+```bash
+evoscientist runs check kv-cache-v1   # 16 项 checklist（必需 + 可选）
+evoscientist runs check --all         # 跨 run 缺失项矩阵
+```
+
+### 12.5 Phase 时间线
+
+```bash
+evoscientist runs timeline kv-cache-v1   # 各 Phase 开始时间 + 耗时
+evoscientist runs timeline --all         # 跨 run 平均耗时（⚠ 标注瓶颈 Phase）
+```
+
+### 12.6 Portfolio 概览
+
+```bash
+evoscientist runs dashboard              # 单屏：排行榜 + 主题分布 + 方法类别 + 推荐
+evoscientist runs dashboard --watch      # Rich Live 全屏自动刷新（默认 30s）
+```
+
+### 12.7 方法去重 / 搜索
+
+```bash
+evoscientist runs similar               # TF-IDF 跨 run 相似方法检测
+evoscientist runs search "KV cache"     # 全文搜索所有 artifacts
+evoscientist runs search "REVISE" --type expert  # 按 artifact 类型过滤
+```
+
+### 12.8 排行榜 / 主题 / 方法类别
+
+```bash
+evoscientist runs leaderboard           # 按质量分综合排名
+evoscientist runs leaderboard --sort pass   # 按 PASS 数排序
+evoscientist runs topics                # 按研究领域分组（9 个类别）
+evoscientist runs method-patterns       # 方法类别分布 + 存活率
+```
+
+### 12.9 导出
+
+```bash
+evoscientist runs export kv-cache-v1    # JSON：元数据 + expert panel + critic scores + artifact 列表
+```
+
+---
+
+## 13. Portfolio-Aware 新 Run 工作流
+
+> V59-V82 完整的 portfolio 感知启动流程。避免重复探索，瞄准未覆盖的方向。
+
+### Step 0: 查看 portfolio 现状
+
+```bash
+evoscientist runs dashboard          # 快速总览
+evoscientist runs grade --all        # 已有 run 的质量分布
+```
+
+### Step 1: 生成推荐 prompt
+
+```bash
+evoscientist runs suggest --generate-prompt
+```
+
+输出：
+- 推荐主题 + 方法类别（基于当前 portfolio 的空白）
+- 完整 run prompt（直接粘贴用）
+- **3 步启动工作流**：
+
+```
+Launch workflow:
+  # Step 1: save prompt
+  cat > prompt.txt << 'EOF'
+  Survey the research landscape for: ...
+  EOF
+  # Step 2: pre-inject portfolio context
+  evoscientist runs prep-note <suggested-run-name>
+  # Step 3: launch
+  uv run python -m EvoScientist -m run -n <name> --auto-approve --ui cli -p "$(cat prompt.txt)"
+```
+
+### Step 2: Pre-inject portfolio context
+
+```bash
+evoscientist runs prep-note <run-name>
+```
+
+在 `runs/<name>/supervisor-note.md` 中注入：
+- Already Explored Topics（避免重复）
+- Method Categories Already Tried
+- **Underexplored Categories（PRIORITIZE）**
+- Specific Methods Already in Portfolio（DO NOT REPRODUCE，最多 30 个）
+- High-Value Research Gaps
+- **Quality Feedback from Historical Runs**（best/worst run + 成功模式 threshold）
+
+Agent 在每个 Phase 转换时读取此文件，视为 high-priority guidance。
+
+### Step 3: 启动 run
+
+```bash
+uv run python -m EvoScientist -m run -n <name> --auto-approve --ui cli -p "$(cat prompt.txt)"
+```
+
+### Step 4: 跑完后评级
+
+```bash
+evoscientist runs grade <name>
+evoscientist runs stats <name>     # 查看 crystallizer kill rate
+```
