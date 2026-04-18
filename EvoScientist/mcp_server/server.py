@@ -417,6 +417,65 @@ def promote_method(run_name: str, method_num: int | None = None) -> str:
 
 
 # =============================================================================
+# Supervisor-as-LLM queue (V147) — let the MCP client BE an EvoScientist agent
+# =============================================================================
+
+from . import supervisor_queue as _sq
+
+
+@mcp.tool()
+def pending_supervisor_requests() -> list[dict[str, Any]]:
+    """List pending supervisor-as-LLM requests waiting for the client to answer.
+
+    When a pipeline agent is configured with provider=supervisor-mcp, its LLM
+    calls are routed to this queue. This tool returns summaries so the MCP
+    client (e.g., Claude Code) can pick one to handle.
+
+    Returns a list sorted by age (oldest first). Each entry contains:
+        request_id, agent_name, model_hint, created_at, age_s, message_count,
+        metadata (phase, run_name, etc. if supplied by caller).
+
+    To see the full messages for a request, call `get_supervisor_request`.
+    To answer, call `answer_supervisor_request`.
+    """
+    return _sq.list_pending()
+
+
+@mcp.tool()
+def get_supervisor_request(request_id: str) -> dict[str, Any]:
+    """Fetch full message list + metadata for a pending supervisor request."""
+    req = _sq.get_request(request_id)
+    if req is None:
+        return {"error": f"request {request_id} not pending"}
+    return req
+
+
+@mcp.tool()
+def answer_supervisor_request(request_id: str, content: str) -> dict[str, Any]:
+    """Submit your response to a supervisor-as-LLM request.
+
+    Unblocks the waiting pipeline agent immediately. After this call, the
+    request disappears from the pending queue; if the agent had already
+    timed out, this is a no-op and returns an error.
+
+    Args:
+        request_id: ID from `pending_supervisor_requests()`
+        content: Your response text — this becomes the agent's LLM output
+    """
+    return _sq.answer_request(request_id, content, model="claude-code-via-mcp")
+
+
+@mcp.tool()
+def cancel_supervisor_request(request_id: str) -> dict[str, Any]:
+    """Cancel a pending request — the waiting agent receives an empty response.
+
+    Use when you intentionally want the pipeline agent to proceed with nothing
+    (treat the LLM call as a no-op).
+    """
+    return _sq.cancel_request(request_id)
+
+
+# =============================================================================
 # Server entrypoint
 # =============================================================================
 

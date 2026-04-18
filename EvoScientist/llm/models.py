@@ -257,6 +257,20 @@ def get_chat_model(
     """
     model = model or DEFAULT_MODEL
 
+    # V147: supervisor-mcp — route LLM calls to an MCP client (e.g., Claude Code)
+    # via a blocking queue. Agent's LLM output is whatever the supervisor types.
+    if provider == "supervisor-mcp":
+        from .mcp_supervisor_chat import build_supervisor_mcp_chat_model
+
+        agent_name = kwargs.pop("agent_name", None) or "supervisor-agent"
+        model_hint = model or "claude"
+        timeout_sec = kwargs.pop("timeout_sec", None)
+        return build_supervisor_mcp_chat_model(
+            agent_name=agent_name,
+            model_hint=model_hint,
+            timeout_sec=timeout_sec,
+        )
+
     # Look up short name in registry (provider-aware)
     model_id = None
     if provider:
