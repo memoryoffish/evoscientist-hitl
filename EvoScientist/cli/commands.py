@@ -1325,6 +1325,67 @@ def runs_report(
         console.print("[yellow]No runs with summaries found.[/yellow]")
         return
 
+    # --- Build analytics header ---
+    total_pass = total_revise = total_reject = total_ep = 0
+    all_critic_scores: list[float] = []
+    topic_counts: dict[str, int] = {}
+    method_counts: dict[str, int] = {}
+
+    for run_dir in run_dirs:
+        if not run_dir.is_dir():
+            continue
+        arts = run_dir / "artifacts"
+        if not arts.exists():
+            continue
+        for ep_file in arts.rglob("expert-panel-review*.md"):
+            ep = _parse_expert_panel(ep_file.read_text(errors="replace"))
+            total_pass += ep.get("pass_", 0)
+            total_revise += ep.get("revise", 0)
+            total_reject += ep.get("reject", 0)
+            total_ep += ep.get("total", 0)
+        for cf in arts.rglob("critic-*.md"):
+            pc = _parse_critic_review(cf.read_text(errors="replace"))
+            s = pc.get("avg_score")
+            if s is not None:
+                all_critic_scores.append(float(s))
+        # topic classification
+        for kw, topics in _TOPIC_KEYWORDS.items():
+            if any(t.lower() in run_dir.name.lower() for t in topics):
+                topic_counts[kw] = topic_counts.get(kw, 0) + 1
+                break
+        else:
+            topic_counts["other"] = topic_counts.get("other", 0) + 1
+        # method counting
+        for cm_file in arts.rglob("crystallized-methods.md"):
+            for mc, keywords in _METHOD_CATEGORIES.items():
+                txt = cm_file.read_text(errors="replace").lower()
+                if any(k in txt for k in keywords):
+                    method_counts[mc] = method_counts.get(mc, 0) + 1
+
+    ep_line = "—"
+    if total_ep > 0:
+        ep_line = (
+            f"{total_pass} PASS / {total_revise} REVISE / {total_reject} REJECT  "
+            f"({int(total_pass / total_ep * 100)}% PASS rate)"
+        )
+    critic_line = (
+        f"{sum(all_critic_scores) / len(all_critic_scores):.1f}/10  "
+        f"({len(all_critic_scores)} critic files)"
+        if all_critic_scores else "—"
+    )
+    top_topics = sorted(topic_counts.items(), key=lambda x: -x[1])[:5]
+    topics_line = ", ".join(f"{t} ({n})" for t, n in top_topics) if top_topics else "—"
+
+    analytics_header = (
+        "## Portfolio Analytics\n\n"
+        f"| Metric | Value |\n"
+        f"|--------|-------|\n"
+        f"| Runs with summaries | {found} |\n"
+        f"| Expert panel verdicts | {ep_line} |\n"
+        f"| Critic avg score | {critic_line} |\n"
+        f"| Top research topics | {topics_line} |\n"
+    )
+
     report_path = Path(output) if Path(output).is_absolute() else runs_dir.parent / output
     report = (
         f"# EvoScientist Research Report\n\n"
@@ -1332,6 +1393,8 @@ def runs_report(
         f"**Runs included:** {found}  \n"
         f"**Workspace:** {runs_dir}\n\n"
         "---\n\n"
+        + analytics_header
+        + "\n\n---\n\n"
         + "\n\n---\n\n".join(sections)
     )
     report_path.write_text(report, encoding="utf-8")

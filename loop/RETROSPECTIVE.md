@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V74, loop continues)
+**Status:** Active (V76, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -68,6 +68,7 @@ A full suite of commands to manage the `runs/` directory.
 | `runs delete` | V7 | Delete a single run |
 | `runs cleanup` | V7 | Delete runs older than N days |
 | `runs report` | V11 | Aggregate summaries → `RESULTS.md` |
+| `runs report` (V75 upgrade) | V75 | Portfolio Analytics header: expert panel totals, critic avg, top topics by run count — RESULTS.md is now a full portfolio snapshot |
 | `runs diff` | V13 | Compare two runs (metadata + artifact diff + summary diff) |
 | `runs diff` (V73 upgrade) | V73 | New Quality Metrics table: Expert Panel PASS/REVISE/REJECT + Critic avg with Δ column (green/red); answers "which run is better?" without separate stats invocations |
 | `runs open` | V19 | Open run directory in system file manager |
@@ -169,6 +170,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V70 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V69 |
 | V72 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V71 |
 | V74 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V73 |
+| V76 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V75 |
 
 ---
 

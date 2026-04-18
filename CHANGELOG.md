@@ -4,6 +4,20 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V76 — CHANGELOG/RETROSPECTIVE to V75 (2026-04-18)
+
+CHANGELOG updated with V75-V76. RETROSPECTIVE updated to V76.
+
+## V75 — `runs report` Portfolio Analytics header (2026-04-18)
+
+`runs report` now prepends a Portfolio Analytics table to RESULTS.md:
+- Expert panel aggregate (total PASS/REVISE/REJECT + PASS%)
+- Critic avg score across all runs
+- Top research topics by run count (using _TOPIC_KEYWORDS classification)
+
+Previously only appended per-run summary text. Now RESULTS.md is a full portfolio
+snapshot — no need to separately run `runs stats --all` + `runs topics`.
+
 ## V74 — CHANGELOG/RETROSPECTIVE to V73 (2026-04-18)
 
 CHANGELOG updated with V73-V74. RETROSPECTIVE updated to V74.
