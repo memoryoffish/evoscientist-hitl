@@ -3288,32 +3288,212 @@ Mode: Lite (no GPU required)
         console.print(f"\n[dim]To launch: evoscientist run -n {topic_slug}-{ts} --auto-approve --ui cli -p \"$(cat prompt.txt)\"[/dim]")
 
 
+def _build_dashboard_renderables(runs_root: Path, top: int) -> tuple[list[object], str]:
+    """Build all dashboard renderables.  Returns (renderables_list, timestamp_str)."""
+    from rich.console import Group
+    from rich.panel import Panel
+    from rich.text import Text
+
+    all_run_dirs = [d for d in sorted(runs_root.iterdir()) if d.is_dir() and (d / "artifacts").is_dir()]
+    n_runs = len(all_run_dirs)
+    ts = datetime.now().strftime("%H:%M:%S")
+
+    parts: list[object] = []
+
+    # ── Leaderboard ────────────────────────────────────────────────────────
+    rows_lb: list[tuple] = []
+    for run_dir in all_run_dirs:
+        art_dir = run_dir / "artifacts"
+        n_artifacts = sum(1 for _ in art_dir.rglob("*.md")) if art_dir.is_dir() else 0
+        ep_files = list(art_dir.rglob("expert-panel-review.md")) if art_dir.is_dir() else []
+        n_pass = n_revise = n_reject = 0
+        for ep in ep_files:
+            vd = _parse_expert_panel(ep.read_text(errors="replace"))
+            n_pass += vd.get("pass_", 0); n_revise += vd.get("revise", 0); n_reject += vd.get("reject", 0)
+        cr_files = sorted(art_dir.rglob("critic-*.md")) if art_dir.is_dir() else []
+        all_scores: list[float] = []
+        for cf in cr_files:
+            p = _parse_critic_review(cf.read_text(errors="replace")); v = p.get("avg_score")
+            if v is not None: all_scores.append(float(v))
+        critic_avg = sum(all_scores) / len(all_scores) if all_scores else 0.0
+        score = critic_avg * 0.5 + n_pass * 3.0 - n_reject * 0.5 + min(n_artifacts / 20.0, 1.0)
+        pass_pct = n_pass / (n_pass + n_revise + n_reject) * 100 if (n_pass + n_revise + n_reject) > 0 else 0.0
+        rows_lb.append((score, run_dir.name, critic_avg, n_pass, n_revise, n_reject, n_artifacts, pass_pct))
+    rows_lb.sort(key=lambda r: -r[0])
+    grand_pass = sum(r[3] for r in rows_lb)
+    grand_total_methods = sum(r[3] + r[4] + r[5] for r in rows_lb)
+    overall_pass_pct = grand_pass / grand_total_methods * 100 if grand_total_methods else 0
+
+    tbl_lb = Table(show_header=True, header_style="bold", box=None, padding=(0, 1))
+    tbl_lb.add_column("#", width=2); tbl_lb.add_column("Run", min_width=20)
+    tbl_lb.add_column("Score", justify="right", width=6); tbl_lb.add_column("Critic", justify="right", width=6)
+    tbl_lb.add_column("PASS%", justify="right", width=6)
+    for rank, (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct) in enumerate(rows_lb[:top], 1):
+        rank_s = {1: "[bold yellow]1[/]", 2: "[bold cyan]2[/]", 3: "[bold green]3[/]"}.get(rank, str(rank))
+        critic_s = f"{critic_avg:.1f}" if critic_avg else "—"
+        pass_s = f"{pass_pct:.0f}%" if (n_pass + n_revise + n_reject) > 0 else "—"
+        tbl_lb.add_row(rank_s, name, f"{score:.1f}", critic_s, pass_s)
+
+    lb_footer = Text(f"Portfolio: {grand_pass}/{grand_total_methods} PASS ({overall_pass_pct:.0f}%)", style="dim")
+    parts.append(Panel(Group(tbl_lb, lb_footer), title=f"[bold cyan]Top {top} Runs[/bold cyan]", border_style="dim cyan", padding=(0, 1)))
+
+    # ── Topic distribution ─────────────────────────────────────────────────
+    topic_counts: dict[str, int] = {}; topic_pass_d: dict[str, int] = {}; topic_total_d: dict[str, int] = {}
+    compiled_topics = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _TOPIC_KEYWORDS]
+    for run_dir in all_run_dirs:
+        art_dir = run_dir / "artifacts"
+        if not art_dir.is_dir(): continue
+        label_matched: str | None = None
+        for subdir in art_dir.iterdir():
+            if not subdir.is_dir(): continue
+            for pat, label in compiled_topics:
+                if pat.search(subdir.name): label_matched = label; break
+            if label_matched: break
+        cat = label_matched or "(other)"
+        topic_counts[cat] = topic_counts.get(cat, 0) + 1
+        for ep in art_dir.rglob("expert-panel-review.md"):
+            vd = _parse_expert_panel(ep.read_text(errors="replace"))
+            topic_pass_d[cat] = topic_pass_d.get(cat, 0) + vd.get("pass_", 0)
+            topic_total_d[cat] = topic_total_d.get(cat, 0) + vd.get("total", 0)
+
+    tbl_top = Table(show_header=False, box=None, padding=(0, 1))
+    tbl_top.add_column("Topic", min_width=30); tbl_top.add_column("Runs", justify="right", width=5)
+    tbl_top.add_column("PASS%", justify="right", width=6); tbl_top.add_column("Bar", min_width=12)
+    for label, cnt in sorted(topic_counts.items(), key=lambda x: -x[1])[:6]:
+        tot = topic_total_d.get(label, 0); rate = topic_pass_d.get(label, 0) / tot * 100 if tot > 0 else None
+        rate_s = f"{rate:.0f}%" if rate is not None else "—"
+        tbl_top.add_row(label, str(cnt), rate_s, "[cyan]" + "▪" * min(cnt, 12) + "[/cyan]")
+    parts.append(Panel(tbl_top, title="[bold cyan]Topics[/bold cyan]", border_style="dim cyan", padding=(0, 1)))
+
+    # ── Method survival ────────────────────────────────────────────────────
+    _FMT_A2 = re.compile(r"###\s+(✅|🔄|❌)\s+(?:METHOD|SKETCH)\s+\d+:\s+(.+)")
+    _FMT_B2 = re.compile(r"###\s+Idea\s+\d+:\s+(.+)")
+    _FMT_C2 = re.compile(r"###\s+M\d+:\s+(.+)")
+    _DESC_STOP3 = re.compile(r"^###\s+|^---")
+    _EXEC_ROW3 = re.compile(r"\*\*KILLED\*\*[^|]*\|[^|]*\|([^|]+)\|")
+    _SURV3 = re.compile(r"\*\*Status:\*\*\s*(✅|🔄)\s*\*\*SURVIVED\*\*|\bSurvive:\s*✅|\bSURVIVED\b", re.IGNORECASE)
+    _KILL3 = re.compile(r"\*\*Status:\*\*\s*❌\s*\*\*KILLED\*\*|\bKill:\s*✅|\bKILL(?:ED)?\b", re.IGNORECASE)
+    cat_total2: dict[str, int] = {}; cat_surv2: dict[str, int] = {}
+    compiled_cats2 = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _METHOD_CATEGORIES]
+    for cm_path in runs_root.rglob("crystallized-methods.md"):
+        try: text = cm_path.read_text(errors="replace")
+        except OSError: continue
+        killed_m: set[str] = {m.group(1) for row in _EXEC_ROW3.finditer(text) for m in re.finditer(r"\bM(\d+)\b", row.group(1))}
+        lines = text.splitlines(); i = 0
+        while i < len(lines):
+            line = lines[i]; icon: str | None = None; name: str | None = None
+            ma = _FMT_A2.match(line); mb = _FMT_B2.match(line) if not ma else None; mc = _FMT_C2.match(line) if not ma and not mb else None
+            if ma: icon, name = ma.group(1), ma.group(2).strip()
+            elif mb:
+                name = mb.group(1).strip()
+                for k in range(i + 1, min(i + 30, len(lines))):
+                    if _DESC_STOP3.match(lines[k]): break
+                    if _SURV3.search(lines[k]): icon = "✅"; break
+                    if _KILL3.search(lines[k]): icon = "❌"; break
+                if icon is None: icon = "✅"
+            elif mc:
+                name = mc.group(1).strip(); mn = re.match(r"M(\d+):", line.lstrip("#").strip())
+                if mn and mn.group(1) in killed_m: icon = "❌"
+                else:
+                    for k in range(i + 1, min(i + 30, len(lines))):
+                        if _DESC_STOP3.match(lines[k]): break
+                        if re.search(r"Survive:\s*✅", lines[k]): icon = "✅"; break
+                        if re.search(r"Kill:\s*✅", lines[k]): icon = "❌"; break
+                    if icon is None: icon = "✅"
+            if name:
+                survived = icon in ("✅", "🔄"); desc_end = i + 1
+                while desc_end < len(lines) and not _DESC_STOP3.match(lines[desc_end]): desc_end += 1
+                desc = " ".join(lines[i + 1:desc_end]); search_text = f"{name} {desc}"
+                for pat, lbl in compiled_cats2:
+                    if pat.search(search_text):
+                        cat_total2[lbl] = cat_total2.get(lbl, 0) + 1
+                        if survived: cat_surv2[lbl] = cat_surv2.get(lbl, 0) + 1
+                        break
+                i = desc_end
+            else: i += 1
+
+    tbl_mc = Table(show_header=False, box=None, padding=(0, 1))
+    tbl_mc.add_column("Category", min_width=26); tbl_mc.add_column("N", justify="right", width=4)
+    tbl_mc.add_column("Surv%", justify="right", width=6); tbl_mc.add_column("Bar", min_width=12)
+    for _, lbl in _METHOD_CATEGORIES:
+        total = cat_total2.get(lbl, 0)
+        if total == 0: continue
+        surv = cat_surv2.get(lbl, 0); rate = surv / total * 100; bar_f = round(rate / 100 * 12)
+        bar = "[green]" + "█" * bar_f + "[/green]" + "[dim]" + "░" * (12 - bar_f) + "[/dim]"
+        rate_s = f"[green]{rate:.0f}%[/green]" if rate >= 70 else (f"[red]{rate:.0f}%[/red]" if rate <= 30 else f"{rate:.0f}%")
+        tbl_mc.add_row(lbl, str(total), rate_s, bar)
+    parts.append(Panel(tbl_mc, title="[bold cyan]Method Survival[/bold cyan]", border_style="dim cyan", padding=(0, 1)))
+
+    # ── Suggestion ─────────────────────────────────────────────────────────
+    untried = [lbl for _, lbl in _METHOD_CATEGORIES if cat_total2.get(lbl, 0) == 0]
+    sparse_t = sorted([(lbl, cnt) for lbl, cnt in topic_counts.items() if cnt <= 1 and lbl != "(other)"], key=lambda x: x[1])
+    if untried:
+        sug = f"Try [bold yellow]{untried[0]}[/bold yellow] methods (never explored)"
+    elif sparse_t:
+        sug = f"Explore [bold yellow]{sparse_t[0][0]}[/bold yellow] ({sparse_t[0][1]} run so far)"
+    else:
+        sug = "Portfolio is well-rounded — consider a new topic entirely."
+    parts.append(Panel(Text.from_markup(f"  → {sug}"), title="[bold cyan]Next Run[/bold cyan]", border_style="dim cyan", padding=(0, 1)))
+
+    return parts, ts
+
+
 @runs_app.command("dashboard")
 def runs_dashboard(
     workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
     top: Annotated[int, typer.Option("--top", help="Runs to show in leaderboard section")] = 5,
+    watch: Annotated[bool, typer.Option("--watch", help="Live-refresh dashboard every N seconds")] = False,
+    interval: Annotated[int, typer.Option("--interval", "-i", help="Refresh interval in seconds (--watch only)")] = 30,
 ):
     """Single-screen portfolio overview: leaderboard + topics + method patterns + suggestion.
 
     \b
-    Combines the key analytics into one compact dashboard. Useful as a daily
-    standup view when managing multiple research runs.
+    Combines the key analytics into one compact dashboard. Two modes:
+      CLI  (default): one-shot render, pipe-friendly
+      Live (--watch): auto-refreshing Rich Live panel (Ctrl+C to exit)
 
     \b
     Example:
-      evoscientist runs dashboard
-      evoscientist runs dashboard --top 3
+      evoscientist runs dashboard              # one-shot CLI
+      evoscientist runs dashboard --watch      # live dashboard (30s refresh)
+      evoscientist runs dashboard --watch -i 10 --top 3
     """
     runs_root = _get_runs_dir(workdir)
     if not runs_root.is_dir():
         console.print("[yellow]No runs directory found.[/yellow]")
         raise typer.Exit(1)
 
-    all_run_dirs = [d for d in sorted(runs_root.iterdir()) if d.is_dir() and (d / "artifacts").is_dir()]
-    n_runs = len(all_run_dirs)
+    if not watch:
+        # ── CLI mode: one-shot ─────────────────────────────────────────────
+        from rich.console import Group
+        parts, ts = _build_dashboard_renderables(runs_root, top)
+        n_runs = sum(1 for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir())
+        console.print(f"\n[bold]EvoScientist Portfolio Dashboard[/bold]  [dim]({n_runs} runs)[/dim]\n")
+        for part in parts:
+            console.print(part)
+        return
 
-    # ── Portfolio header ───────────────────────────────────────────────────
-    console.print(f"\n[bold]EvoScientist Portfolio Dashboard[/bold]  [dim]({n_runs} runs)[/dim]\n")
+    # ── Watch mode: Rich Live ──────────────────────────────────────────────
+    import time
+    from rich.console import Group
+    from rich.live import Live
+    from rich.text import Text
+
+    def _render() -> object:
+        parts, ts = _build_dashboard_renderables(runs_root, top)
+        n_runs = sum(1 for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir())
+        header = Text(f"EvoScientist Portfolio Dashboard  ({n_runs} runs)  [refreshed {ts}  Ctrl+C to exit]", style="bold")
+        return Group(header, *parts)
+
+    console.print(f"[dim]Starting live dashboard (every {interval}s)...[/dim]")
+    try:
+        with Live(_render(), console=console, refresh_per_second=1, screen=True) as live:
+            while True:
+                time.sleep(interval)
+                live.update(_render())
+    except KeyboardInterrupt:
+        pass
+    console.print("\n[dim]Dashboard closed.[/dim]")
 
     # ── Section 1: Mini leaderboard ────────────────────────────────────────
     rows_lb: list[tuple] = []
