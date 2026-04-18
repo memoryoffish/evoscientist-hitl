@@ -182,6 +182,20 @@ critic-agent:
       我们的 OAQR 是 offline routing，不受此影响。但需要验证 routing table 的 staleness。"
     - 差的 review: "This idea seems novel." (没有外部证据支撑)
 
+    **⚡ Fast-PASS behavior:** If overall score ≥ 8.0 AND checklist gate passes AND
+    ≥ 2 METHOD ideas survived → set `fast_pass_eligible: true` in output. The
+    orchestrator will then skip remaining iterations and proceed to Phase 3.5.
+    Do NOT artificially lower scores to avoid this — if ideas are genuinely excellent,
+    say so and let the loop exit early.
+
+    **📉 Convergence Kill:** In your output, include `"score_delta": <this_score - previous_score>`
+    for each REVISE idea (omit for first iteration). The orchestrator uses this to detect
+    stalled ideas. You do NOT kill ideas yourself — just report the delta accurately.
+
+    **🔴 dig_deeper item cap:** MAXIMUM 3 items in `dig_deeper` per idea. Rank by
+    severity (blocking PASS > important > nice-to-have) and include only the top 3.
+    If you list >3 items, the orchestrator will truncate to 3 anyway — so prioritize.
+
     **Iteration 上限行为：** 如果到了第 5 轮迭代，idea 的 score 仍然 < 6.0，
     **禁止** 因为"到了上限"就 PASS。输出 WARNING 状态，让用户决定。
     5 轮迭代只是时间限制，不是质量认证。
@@ -222,8 +236,12 @@ critic-agent:
       ],
       "missing": ["What the research should still look for"],
       "dig_deeper": [
-        "Specific follow-up questions the research-agent should investigate next"
+        "CRITICAL: MAX 3 ITEMS PER IDEA. Rank by severity, drop least critical if >3.",
+        "Item 1: The single most important blocker (prior art gap? derivation missing? characterization?)",
+        "Item 2: Second most important (only if truly blocking PASS)",
+        "Item 3: Third most important (only if truly blocking PASS — omit if not critical)"
       ],
+      "fast_pass_eligible": "<true|false> — true if score ≥ 8.0 AND ≥2 METHOD ideas AND all checklist items met",
       "pivot_suggestions": [
         "(Optional, only when verdict=PIVOT) Alternative research directions that can produce method-level contributions"
       ]

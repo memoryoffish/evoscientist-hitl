@@ -48,6 +48,9 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    - At least 1 idea has closest_prior_art identified with novelty justified
    - [Full Mode] At least 1 idea's core assumption validated by pilot code
    - Critic overall score ≥ 6
+   **⚡ Fast-PASS:** If iteration 1 scores ≥ 8.0 with all checklist items met, exit loop immediately — no forced second iteration.
+   **🔴 dig_deeper cap:** Critic may list AT MOST 3 dig_deeper items per idea (rank by severity).
+   **📉 Convergence Kill:** If a REVISE idea's score doesn't improve ≥ 0.3 across 2 iterations → auto-kill it.
 4. Phase 3.5: **EXPERT PANEL** — 4 experts, each in their own independent subagent context:
    - `expert-a-agent` (systems): buildable? pipeline complete?
    - `expert-b-agent` (theory): logic sound? metrics grounded?

@@ -604,6 +604,28 @@ for iteration in 1..5:
     Key: critic's "dig_deeper" list becomes research-agent's TODO for next iteration
     Key: method-crystallizer runs EVERY iteration, not as a separate phase
     
+    **⚡ Fast-PASS shortcut (NEW — reduces average Phase 3 time by ~40%):**
+    - If iteration 1 overall score ≥ 8.0 AND checklist gate passes AND ≥ 2 METHOD
+      ideas survived crystallizer → SKIP remaining iterations, go directly to Phase 3.5.
+    - Rationale: If the ideas are already excellent after one pass, additional
+      iterations add marginal value while costing 10-20 extra minutes.
+    - Exception: If Expert D finds prior art at Phase 3.5, loop back to Phase 3.
+    
+    **🔴 dig_deeper item cap (NEW — prevents revision scope creep):**
+    - Critic's `dig_deeper` list MUST contain ≤ 3 items per idea.
+    - Force the critic to identify the 3 most critical blockers only. Long lists
+      cause research-agent to write 3000+ words per revision, consuming 15+ minutes.
+    - If there are >3 issues, rank by severity and drop the least critical.
+    - Orchestrator MUST reject any critic output with >3 dig_deeper items per idea.
+    
+    **📉 Convergence Kill (NEW — exits stalled iterations early):**
+    - After each iteration, compute: score_delta = score(N) − score(N−1).
+    - If score_delta < 0.3 for a REVISE idea across 2 consecutive iterations →
+      that idea is STALLED. Kill it. Log: "killed — score did not improve after
+      2 iterations of revision (stalled at X.X → X.X → X.X)."
+    - Rationale: If an idea can't improve 0.3 points across 2 attempts, another
+      attempt is unlikely to help. Invest tokens in other ideas instead.
+    
     **Early Kill Protocol (avoid wasting iterations on thin-novelty ideas):**
     - After iteration 1, critic MUST tag each idea as NOVEL, INCREMENTAL, or THIN.
       Tag based on: Does the idea have a mechanism insight, or is it "combine A+B
@@ -615,6 +637,10 @@ for iteration in 1..5:
     - Exception: If the INCREMENTAL idea has a validated pilot (Full Mode), keep it.
     
     **Method Count Cap (prevent method flooding):**
+    - **PRE-TRIAGE (before Phase 3 begins):** If Phase 2.5 questioner produces >8 ideas,
+      orchestrator MUST rank and cut to top 8 before the first critic iteration.
+      Use this quick heuristic: mechanism_specificity × cross_paper_insight × feasibility.
+      Kill the bottom ideas with reason "pre-triage cut — reduced to 8 before Phase 3."
     - After critic iteration 1, if >8 ideas have PASS status, apply TRIAGE:
       1. Rank all PASS ideas by critic score
       2. Keep top 8 (or fewer if there are NOVEL-tagged ideas below the cut)
