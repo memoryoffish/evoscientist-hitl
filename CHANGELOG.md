@@ -4,6 +4,22 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V66 — CHANGELOG/RETROSPECTIVE to V65 (2026-04-18)
+
+CHANGELOG updated with V65-V66. RETROSPECTIVE updated to V66.
+
+## V65 — Phase 4 Gate: Re-Review Compliance Enforcement (2026-04-18)
+
+5/5 historical runs skipped Phase 3.5 re-review when REVISE verdicts were present.
+Root cause: the enforcement box was at Phase 3.5 *exit*, but the failure happens at Phase 4 *entry*.
+
+Added explicit "⛔ PHASE 4 GATE" check box at the top of `## Phase 4` in SKILL.md:
+- Agent must open `expert-panel-review.md` and count REVISE verdicts
+- IF any REVISE verdict AND `expert-panel-review-revised.md` is missing → STOP, do re-review
+- Must `call report_phase("Phase 3.5-rerev")` to signal re-review phase
+
+Also added brief gate reminder in `prompts.py` Phase 3.5 description.
+
 ## V64 — CHANGELOG/RETROSPECTIVE to V63 (2026-04-18)
 
 CHANGELOG updated with V63-V64. RETROSPECTIVE updated to V64.

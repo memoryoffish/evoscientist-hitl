@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V64, loop continues)
+**Status:** Active (V66, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -117,6 +117,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V21 | `prompts.py` — inline RE-REVIEW MANDATORY reminder at Phase 3.5 |
 | V28 | `report_phase()` accumulates `phase_log` array for per-phase duration analysis |
 | V58 | Phase 3 optimization: Fast-PASS (iter1 ≥ 8 → skip), dig_deeper cap (≤3 items), convergence kill (delta<0.3), pre-triage (≤8 ideas before iter1) |
+| V65 | Phase 4 gate: explicit GATE box at Phase 4 entry in SKILL.md — agent must check for unresolved REVISE before proceeding; root-cause fix for 5/5 re-review violation |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -159,6 +160,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V60 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V59 |
 | V62 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V61 |
 | V64 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V63 |
+| V66 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V65 |
 
 ---
 
