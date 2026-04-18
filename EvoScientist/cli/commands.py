@@ -3476,6 +3476,202 @@ def runs_prep_note(
     console.print(f"  [dim]The agent will read this at every Phase transition.[/dim]")
 
 
+@runs_app.command("grade")
+def runs_grade(
+    run_name: Annotated[str | None, typer.Argument(help="Run name (default: most recent run)")] = None,
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    all_runs: Annotated[bool, typer.Option("--all", "-a", help="Grade all runs")] = False,
+):
+    """Automated quality grading for completed runs.
+
+    \b
+    Scores each run on 4 dimensions and produces a letter grade:
+    - Expert panel PASS rate (40%)
+    - Critic average score (30%)
+    - Artifact completeness (20%)
+    - Re-review compliance (10%)
+
+    \b
+    Examples:
+      evoscientist runs grade kv-routing-v1
+      evoscientist runs grade           # most recent run
+      evoscientist runs grade --all     # grade all runs, sorted by grade
+    """
+    runs_root = _get_runs_dir(workdir)
+
+    def _score_to_grade(score: float) -> str:
+        # Calibrated for research evaluation where 50% PASS rate is typical
+        if score >= 78: return "A+"
+        if score >= 74: return "A"
+        if score >= 70: return "A-"
+        if score >= 65: return "B+"
+        if score >= 60: return "B"
+        if score >= 55: return "B-"
+        if score >= 50: return "C+"
+        if score >= 44: return "C"
+        if score >= 37: return "C-"
+        if score >= 28: return "D"
+        return "F"
+
+    def _grade_run(run_dir: Path) -> dict:
+        art_dir = run_dir / "artifacts"
+        if not art_dir.is_dir():
+            return {"grade": "N/A", "score": 0.0, "detail": {}}
+
+        topic_dir: Path | None = None
+        for td in art_dir.iterdir():
+            if td.is_dir():
+                topic_dir = td
+                break
+
+        # ── Expert panel score (40%) ───────────────────────────────────────
+        ep_score = 0.0
+        n_pass = n_total = 0
+        ep_file = topic_dir / "expert-panel-review.md" if topic_dir else None
+        ep_revised = topic_dir / "expert-panel-review-revised.md" if topic_dir else None
+        if ep_file and ep_file.exists():
+            vd = _parse_expert_panel(ep_file.read_text(errors="replace"))
+            n_pass = vd.get("pass_", 0)
+            n_revise = vd.get("revise", 0)
+            n_total = vd.get("total", 0)
+            if n_total > 0:
+                ep_score = (n_pass / n_total) * 100
+
+        # ── Critic avg score (30%) ─────────────────────────────────────────
+        critic_scores: list[float] = []
+        if topic_dir:
+            for cf in sorted(topic_dir.glob("critic-reviews/critic-*.md")):
+                parsed = _parse_critic_review(cf.read_text(errors="replace"))
+                s = parsed.get("avg_score")
+                if s is not None:
+                    critic_scores.append(float(s))
+        critic_avg = (sum(critic_scores) / len(critic_scores)) * 10 if critic_scores else 0.0
+
+        # ── Artifact completeness (20%) ────────────────────────────────────
+        has_revise_ep = n_revise > 0 if ep_file and ep_file.exists() else False
+        mandatory_files = [
+            topic_dir / "landscape.md",
+            topic_dir / "deep-analysis.md",
+            topic_dir / "questions.md",
+            topic_dir / "crystallized-methods.md",
+            topic_dir / "expert-panel-review.md",
+            topic_dir / "summary.md",
+            topic_dir / "report.md",
+            topic_dir / "summary-plain.md",
+        ] if topic_dir else []
+        n_mandatory = len(mandatory_files)
+        n_present = sum(1 for f in mandatory_files if f.exists())
+        has_critic = any(True for _ in (topic_dir.glob("critic-reviews/critic-*.md") if topic_dir else []))
+        if has_critic:
+            n_mandatory += 1
+            n_present += 1
+        artifact_score = (n_present / n_mandatory * 100) if n_mandatory else 0.0
+
+        # ── Re-review compliance (10%) ─────────────────────────────────────
+        if not has_revise_ep:
+            rerv_score = 100.0  # no REVISE → compliant by definition
+        elif ep_revised and ep_revised.exists():
+            rerv_score = 100.0
+        else:
+            rerv_score = 0.0
+
+        # ── Weighted composite ─────────────────────────────────────────────
+        composite = (ep_score * 0.40 + critic_avg * 0.30 + artifact_score * 0.20 + rerv_score * 0.10)
+
+        return {
+            "grade": _score_to_grade(composite),
+            "score": composite,
+            "ep_score": ep_score,
+            "critic_avg": critic_avg,
+            "artifact_score": artifact_score,
+            "rerv_score": rerv_score,
+            "n_pass": n_pass,
+            "n_total": n_total,
+            "critic_avg_raw": sum(critic_scores) / len(critic_scores) if critic_scores else 0.0,
+            "n_present": n_present,
+            "n_mandatory": n_mandatory,
+            "has_revise": has_revise_ep,
+            "has_rerv": bool(ep_revised and ep_revised.exists()),
+        }
+
+    _GRADE_COLORS = {"A+": "bold green", "A": "green", "A-": "green", "B+": "cyan", "B": "cyan", "B-": "cyan", "C+": "yellow", "C": "yellow", "C-": "yellow", "D": "red", "F": "bold red", "N/A": "dim"}
+
+    if all_runs:
+        if not runs_root.is_dir():
+            console.print("[yellow]No runs/ directory found.[/yellow]")
+            raise typer.Exit(1)
+        rows = []
+        n_skipped = 0
+        for rd in sorted(runs_root.iterdir()):
+            if not rd.is_dir():
+                continue
+            g = _grade_run(rd)
+            if g["grade"] == "N/A":
+                continue
+            # Only grade runs that have an expert panel review
+            if g["n_total"] == 0:
+                n_skipped += 1
+                continue
+            rows.append((rd.name, g))
+        rows.sort(key=lambda x: -x[1]["score"])
+        from rich.table import Table as _Table
+        t = _Table(title=f"Run Quality Grades ({len(rows)} completed runs)", show_header=True)
+        t.add_column("Run", style="bold")
+        t.add_column("Grade", justify="center")
+        t.add_column("Score", justify="right")
+        t.add_column("Panel", justify="right")
+        t.add_column("Critic", justify="right")
+        t.add_column("Artifacts", justify="right")
+        t.add_column("Re-Rev", justify="center")
+        for rname, g in rows:
+            col = _GRADE_COLORS.get(g["grade"], "white")
+            rerv_str = "✓" if g["rerv_score"] == 100 else ("⚠" if not g["has_revise"] else "✗")
+            t.add_row(
+                rname,
+                f"[{col}]{g['grade']}[/{col}]",
+                f"{g['score']:.0f}",
+                f"{g['ep_score']:.0f}%" if g["n_total"] else "—",
+                f"{g['critic_avg_raw']:.1f}" if g["critic_avg_raw"] else "—",
+                f"{g['n_present']}/{g['n_mandatory']}",
+                rerv_str,
+            )
+        console.print(t)
+        if n_skipped:
+            console.print(f"[dim]({n_skipped} runs without expert panel review not shown — use 'runs check' to see their status)[/dim]")
+        return
+
+    # Single run
+    if not runs_root.is_dir():
+        console.print("[yellow]No runs/ directory found.[/yellow]")
+        raise typer.Exit(1)
+    if run_name:
+        run_dir = runs_root / run_name
+        if not run_dir.is_dir():
+            console.print(f"[red]Run not found: {run_name}[/red]")
+            raise typer.Exit(1)
+    else:
+        run_dirs = [d for d in runs_root.iterdir() if d.is_dir()]
+        if not run_dirs:
+            console.print("[yellow]No runs found.[/yellow]")
+            raise typer.Exit(1)
+        run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
+
+    g = _grade_run(run_dir)
+    col = _GRADE_COLORS.get(g["grade"], "white")
+    console.print(f"\n[bold]Quality Grade:[/bold] {run_dir.name}")
+    console.print(f"  Grade: [{col}]{g['grade']}[/{col}]  (composite score: {g['score']:.1f}/100)\n")
+
+    rerv_str = "✓ compliant" if g["rerv_score"] == 100 else ("N/A (no REVISE)" if not g["has_revise"] else "✗ MISSING (compliance violation)")
+    rerv_col = "green" if g["rerv_score"] == 100 else ("dim" if not g["has_revise"] else "red")
+
+    console.print(f"  [bold]Expert Panel[/bold] (40%):  {g['ep_score']:.0f}%  "
+                  f"([dim]{g['n_pass']}/{g['n_total']} PASS[/dim])  → {g['ep_score'] * 0.4:.0f}pts")
+    console.print(f"  [bold]Critic Score[/bold] (30%):  {g['critic_avg_raw']:.2f}/10  → {g['critic_avg'] * 0.3:.0f}pts")
+    console.print(f"  [bold]Artifacts[/bold]    (20%):  {g['n_present']}/{g['n_mandatory']} mandatory  → {g['artifact_score'] * 0.2:.0f}pts")
+    console.print(f"  [bold]Re-Review[/bold]    (10%):  [{rerv_col}]{rerv_str}[/{rerv_col}]  → {g['rerv_score'] * 0.1:.0f}pts")
+    console.print()
+
+
 def _build_dashboard_renderables(runs_root: Path, top: int) -> tuple[list[object], str]:
     """Build all dashboard renderables.  Returns (renderables_list, timestamp_str)."""
     from rich.console import Group
