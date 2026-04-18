@@ -3059,6 +3059,7 @@ def runs_method_patterns(
 def runs_suggest(
     workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
     top_gaps: Annotated[int, typer.Option("--top-gaps", help="Max gap suggestions to show")] = 5,
+    generate_prompt: Annotated[bool, typer.Option("--generate-prompt", "-g", help="Output a ready-to-paste run prompt")] = False,
 ):
     """Suggest next research directions based on portfolio gaps.
 
@@ -3072,6 +3073,7 @@ def runs_suggest(
     Examples:
       evoscientist runs suggest
       evoscientist runs suggest --top-gaps 3
+      evoscientist runs suggest --generate-prompt
     """
     runs_root = _get_runs_dir(workdir)
     if not runs_root.is_dir():
@@ -3231,17 +3233,59 @@ def runs_suggest(
     # ── Summary recommendation ─────────────────────────────────────────────
     console.print("\n[dim]─────────────────────────────────────────────────────[/dim]")
     console.print("[bold]Recommended next run prompt focus:[/bold]")
+
+    # Build recommendation strings for use in prompt generation too
+    rec_topic_str: str = ""
+    rec_method_str: str = ""
+    rec_gaps_str: str = ""
+
     if untried_cats:
         rec_cat = untried_cats[0]
         console.print(f"  → Try [bold yellow]{rec_cat}[/bold yellow] methods (never explored in this portfolio)")
+        rec_method_str = rec_cat
+        # Infer topic from first sparse topic or default to KV Cache
+        rec_topic_str = sparse_topics[0][0] if sparse_topics else "KV Cache Compression"
     elif sparse_topics:
         rec_topic = sparse_topics[0][0]
         console.print(f"  → Explore [bold yellow]{rec_topic}[/bold yellow] topic (underrepresented in portfolio)")
+        rec_topic_str = rec_topic
     elif top_gaps_list:
         rec_gap = top_gaps_list[0][0]
         console.print(f"  → Address gap: [bold yellow]{rec_gap}[/bold yellow]")
+        rec_topic_str = "KV Cache Compression"
+        rec_method_str = rec_gap
     else:
         console.print("  → Portfolio is well-rounded. Consider a new topic entirely.")
+        rec_topic_str = "a new research area"
+
+    if top_gaps_list:
+        rec_gaps_str = "\n".join(f"- {g}" for g, _ in top_gaps_list[:3])
+
+    # ── Generate prompt (--generate-prompt flag) ───────────────────────────
+    if generate_prompt:
+        from datetime import datetime as _dt
+        ts = _dt.now().strftime("%Y%m%d-%H%M")
+        topic_slug = re.sub(r"[^a-z0-9]+", "-", rec_topic_str.lower()).strip("-")
+
+        gaps_section = f"\n\nHigh-value gaps to address:\n{rec_gaps_str}" if rec_gaps_str else ""
+        method_section = f"\n\nPrioritize {rec_method_str} methods (underexplored in current portfolio)." if rec_method_str else ""
+
+        run_prompt = f"""Survey the research landscape for: {rec_topic_str}
+
+Focus: Identify genuinely novel METHOD-level contributions that have NOT been published.
+Avoid characterization studies (measuring phenomena) — every idea must propose an algorithm or system.{method_section}{gaps_section}
+
+Suggested run name: {topic_slug}-{ts}
+Mode: Lite (no GPU required)
+""".strip()
+
+        console.print("\n[bold cyan]Generated Run Prompt[/bold cyan]  [dim](copy and paste below)[/dim]")
+        console.print("[dim]─────────────────────────────────────────────────────[/dim]")
+        # Print without markup so it's clean to copy
+        import sys
+        print(run_prompt)
+        console.print("[dim]─────────────────────────────────────────────────────[/dim]")
+        console.print(f"\n[dim]To launch: evoscientist run -n {topic_slug}-{ts} --auto-approve --ui cli -p \"$(cat prompt.txt)\"[/dim]")
 
 
 @runs_app.command("dashboard")
