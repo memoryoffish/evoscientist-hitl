@@ -498,9 +498,14 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
    - Falsification criteria (what would disprove the hypothesis)
 
 4. **Prior Art Vicinity check (NEW — MANDATORY)** — before finalizing each Q3 method sketch:
-   - Run 2 targeted arXiv searches for the proposed method using `arxiv_search` or `tavily_search`:
+   - Run **3** targeted arXiv searches for the proposed method using `arxiv_search` or `tavily_search`:
      1. Exact mechanism query: `"[core mechanism name]" arXiv 2024 2025`
      2. Combination query: `"[technique A] + [technique B]" arXiv [topic domain]`
+     3. Semantic alias query: `[synonym or related term for mechanism] [model family] efficiency`
+        *(arXiv titles rarely use the exact name you coined — search the underlying idea, not just the name)*
+   - **False-negative mitigation**: if search results contain papers with different names but
+     identical mechanisms (e.g., "adaptive sparsity" vs "dynamic pruning"), treat as prior art.
+     Check the method section of the top 3 results, not just titles.
    - Record search results inline in questions.md as `Prior Art Vicinity:` field
    - **If a search returns a paper that fully implements the proposed method: DROP the sketch immediately.**
      Mark the sketch as `**STATUS: DROPPED — Prior Art**` in questions.md.

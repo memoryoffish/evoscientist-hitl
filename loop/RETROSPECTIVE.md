@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V106, loop continues)
+**Status:** Active (V108, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -141,6 +141,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V101 | `_collect_funnel()` extracted to module level (shared by `runs funnel` + `runs trend`); `runs trend` new command — quality trend table chronological per run |
 | V103 | `runs suggest` Pipeline Health section: cross-run funnel diagnostics → actionable V89/V93/V95 fix recommendations; closes analytics→action loop |
 | V105 | `runs check` + `status`: optional content-level checks for killed-ideas.md sections `§PA-drops` (## Prior Art Vicinity Drops) and `§pre-triage` (## Pre-Triage Kills) — per-run diagnosis complementing portfolio-level Pipeline Health |
+| V107 | SKILL.md + prompts.py: Prior Art Vicinity check expanded 2→3 searches; 3rd query = semantic alias/synonym of the mechanism; false-negative mitigation: check method sections, not just titles |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -204,6 +205,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V102 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V101 |
 | V104 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V103 |
 | V106 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V105 |
+| V108 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V107 |
 
 ---
 

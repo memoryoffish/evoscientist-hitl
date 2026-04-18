@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V108 — CHANGELOG/RETROSPECTIVE to V107 (2026-04-18)
+
+CHANGELOG updated with V107-V108. RETROSPECTIVE updated to V108.
+
+## V107 — Prior Art Vicinity check: 3rd semantic alias search + false-negative mitigation (2026-04-18)
+
+SKILL.md Phase 2.5 Step 4: expanded 2→3 arXiv searches per sketch — new 3rd query
+targets semantic alias/synonym (the underlying idea, not the name you coined), with an
+explicit note that arXiv paper titles often use different terminology. Added false-negative
+mitigation: check method sections of top 3 results, not just titles; papers with different
+names but identical mechanisms count as prior art. prompts.py updated to reflect 3-search
+requirement and method-section checking.
+
 ## V106 — CHANGELOG/RETROSPECTIVE to V105 (2026-04-18)
 
 CHANGELOG updated with V105-V106. RETROSPECTIVE updated to V106.
