@@ -3288,6 +3288,185 @@ Mode: Lite (no GPU required)
         console.print(f"\n[dim]To launch: evoscientist run -n {topic_slug}-{ts} --auto-approve --ui cli -p \"$(cat prompt.txt)\"[/dim]")
 
 
+@runs_app.command("prep-note")
+def runs_prep_note(
+    run_name: Annotated[str, typer.Argument(help="Run name to inject portfolio context into")],
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    force: Annotated[bool, typer.Option("--force", "-f", help="Overwrite existing supervisor-note.md")] = False,
+):
+    """Pre-inject portfolio context note into a run directory before starting.
+
+    \b
+    Creates runs/<name>/supervisor-note.md with:
+    - Topics already explored (avoid duplication)
+    - Method categories that are underexplored (prioritize)
+    - High-value research gaps from cross-run gap-map.md files
+
+    The agent reads this at every Phase transition as high-priority guidance.
+
+    \b
+    Examples:
+      evoscientist runs prep-note kv-routing-v3
+      evoscientist runs prep-note kv-routing-v3 --force   # overwrite existing note
+    """
+    runs_root = _get_runs_dir(workdir)
+    run_dir = runs_root / run_name
+    note_path = run_dir / "supervisor-note.md"
+
+    if note_path.exists() and not force:
+        console.print(f"[yellow]supervisor-note.md already exists in '{run_name}'. Use --force to overwrite.[/yellow]")
+        raise typer.Exit(1)
+
+    # ── Gather portfolio data (same analysis as runs_suggest) ──────────────
+    if not runs_root.is_dir():
+        console.print("[yellow]No runs/ directory found — using empty portfolio context.[/yellow]")
+
+    # Topic coverage
+    topic_runs: dict[str, list[str]] = {}
+    topic_pass: dict[str, int] = {}
+    topic_total: dict[str, int] = {}
+    compiled_topics = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _TOPIC_KEYWORDS]
+
+    for rd in sorted(runs_root.iterdir()) if runs_root.is_dir() else []:
+        if not rd.is_dir() or rd.name == run_name:
+            continue
+        art_dir = rd / "artifacts"
+        if not art_dir.is_dir():
+            continue
+        label_matched: str | None = None
+        for subdir in art_dir.iterdir():
+            if not subdir.is_dir():
+                continue
+            for pat, label in compiled_topics:
+                if pat.search(subdir.name):
+                    label_matched = label
+                    break
+            if label_matched:
+                break
+        cat = label_matched or "(other)"
+        topic_runs.setdefault(cat, []).append(rd.name)
+        for epf in art_dir.rglob("expert-panel-review.md"):
+            vd = _parse_expert_panel(epf.read_text(errors="replace"))
+            topic_pass[cat] = topic_pass.get(cat, 0) + vd.get("pass_", 0)
+            topic_total[cat] = topic_total.get(cat, 0) + vd.get("total", 0)
+
+    sparse_topics = [(label, len(runs)) for label, runs in topic_runs.items()
+                     if len(runs) <= 1 and label != "(other)"]
+    sparse_topics.sort(key=lambda x: x[1])
+
+    # Method category gaps
+    _FMT_A2 = re.compile(r"###\s+(✅|🔄|❌)\s+(?:METHOD|SKETCH)\s+\d+:\s+(.+)")
+    _FMT_B2 = re.compile(r"###\s+Idea\s+\d+:\s+(.+)")
+    _FMT_C2 = re.compile(r"###\s+M\d+:\s+(.+)")
+
+    def _method_names_from(cm_path: Path) -> list[str]:
+        try:
+            text = cm_path.read_text(errors="replace")
+        except OSError:
+            return []
+        names = []
+        for line in text.splitlines():
+            for pat in (_FMT_A2, _FMT_B2, _FMT_C2):
+                m = pat.match(line)
+                if m:
+                    names.append((m.group(2) if pat is _FMT_A2 else m.group(1)).strip())
+                    break
+        return names
+
+    all_method_names: list[str] = []
+    if runs_root.is_dir():
+        for cm_path in runs_root.rglob("crystallized-methods.md"):
+            if run_name not in str(cm_path):
+                all_method_names.extend(_method_names_from(cm_path))
+
+    compiled_cats = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _METHOD_CATEGORIES]
+    cat_counts: dict[str, int] = {}
+    for mname in all_method_names:
+        for pat, label in compiled_cats:
+            if pat.search(mname):
+                cat_counts[label] = cat_counts.get(label, 0) + 1
+                break
+
+    untried_cats = [label for _, label in _METHOD_CATEGORIES if cat_counts.get(label, 0) == 0]
+    tried_cats = sorted(
+        [(label, cnt) for label, cnt in cat_counts.items() if label != "(other)"],
+        key=lambda x: -x[1],
+    )
+
+    # Cross-run gaps
+    _GAP_HDR2 = re.compile(r"###\s+Gap\s+\d+:\s+(.+)")
+    gap_mentions: dict[str, int] = {}
+    if runs_root.is_dir():
+        for gm_path in runs_root.rglob("gap-map.md"):
+            if run_name not in str(gm_path):
+                for line in gm_path.read_text(errors="replace").splitlines():
+                    m = _GAP_HDR2.match(line)
+                    if m:
+                        base = re.split(r"\s*\(", m.group(1).strip())[0].strip()
+                        gap_mentions[base] = gap_mentions.get(base, 0) + 1
+    top_gaps_list = sorted(gap_mentions.items(), key=lambda x: -x[1])[:5]
+
+    # ── Build supervisor note content ──────────────────────────────────────
+    lines = ["# Portfolio Context Note (auto-generated by `runs prep-note`)", ""]
+
+    if topic_runs:
+        lines += ["## Already Explored Topics (avoid repeating same angle)"]
+        for label, runs in sorted(topic_runs.items(), key=lambda x: -len(x[1])):
+            if label == "(other)":
+                continue
+            total = topic_total.get(label, 0)
+            pass_ = topic_pass.get(label, 0)
+            rate_str = f", {pass_}/{total} PASS" if total else ""
+            lines.append(f"- **{label}** — {len(runs)} run{'s' if len(runs) > 1 else ''}{rate_str}")
+        lines.append("")
+
+    if tried_cats:
+        lines += ["## Method Categories Already Tried"]
+        for label, cnt in tried_cats[:8]:
+            lines.append(f"- {label}: {cnt} method{'s' if cnt > 1 else ''}")
+        lines.append("")
+
+    if untried_cats:
+        lines += ["## Underexplored Method Categories (PRIORITIZE these)"]
+        for label in untried_cats:
+            lines.append(f"- **{label}** — never tried in this portfolio")
+        lines.append("")
+    elif sparse_topics:
+        lines += ["## Underexplored Topics (PRIORITIZE these)"]
+        for label, cnt in sparse_topics[:4]:
+            cnt_str = "never explored" if cnt == 0 else f"only {cnt} run"
+            lines.append(f"- **{label}** — {cnt_str}")
+        lines.append("")
+
+    if top_gaps_list:
+        lines += ["## High-Value Research Gaps (from cross-run gap-map analysis)"]
+        for gap_name, count in top_gaps_list:
+            count_str = f"{count} run{'s' if count > 1 else ''}"
+            lines.append(f"- {gap_name}  *(mentioned in {count_str})*")
+        lines.append("")
+
+    lines += [
+        "## Guidance for This Run",
+        "- Strongly prefer ideas in the PRIORITIZE categories above",
+        "- Avoid re-proposing methods already present in this portfolio",
+        "- For any gap listed above: the gap is real — design a method that directly addresses it",
+        "- Every method must be an algorithm or system, not a characterization study",
+    ]
+
+    note_content = "\n".join(lines) + "\n"
+
+    # ── Write note ─────────────────────────────────────────────────────────
+    run_dir.mkdir(parents=True, exist_ok=True)
+    note_path.write_text(note_content, encoding="utf-8")
+
+    n_topics = len([l for l in topic_runs if l != "(other)"])
+    n_methods = len(all_method_names)
+    n_gaps = len(top_gaps_list)
+    console.print(f"[green]✓ Written:[/green] {note_path}")
+    console.print(f"  Portfolio context: {n_topics} topics, {n_methods} methods, {n_gaps} gaps")
+    console.print(f"  [dim]The agent will read this at every Phase transition.[/dim]")
+
+
 def _build_dashboard_renderables(runs_root: Path, top: int) -> tuple[list[object], str]:
     """Build all dashboard renderables.  Returns (renderables_list, timestamp_str)."""
     from rich.console import Group
