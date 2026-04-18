@@ -4,6 +4,17 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V94 — CHANGELOG/RETROSPECTIVE to V93 (2026-04-18)
+
+CHANGELOG updated with V93-V94. RETROSPECTIVE updated to V94.
+
+## V93 — Complete kill audit trail: pre-triage + Prior Art drops in killed-ideas.md (2026-04-18)
+
+SKILL.md: Pre-triage kills and Prior Art Vicinity drops now logged to killed-ideas.md
+(new `## Prior Art Vicinity Drops (Phase 2.5)` and `## Pre-Triage Kills` sections).
+`runs funnel` updated to parse both sections — Phase 3 entry count now accurate even
+when pre-triage cuts from 30 sketches down to 8 before critic loop.
+
 ## V92 — CHANGELOG/RETROSPECTIVE to V91 (2026-04-18)
 
 CHANGELOG updated with V91-V92. RETROSPECTIVE updated to V92.

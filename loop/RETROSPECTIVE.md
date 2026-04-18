@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V92, loop continues)
+**Status:** Active (V94, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -131,6 +131,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V58 | Phase 3 optimization: Fast-PASS (iter1 ≥ 8 → skip), dig_deeper cap (≤3 items), convergence kill (delta<0.3), pre-triage (≤8 ideas before iter1) |
 | V65 | Phase 4 gate: explicit GATE box at Phase 4 entry in SKILL.md — agent must check for unresolved REVISE before proceeding; root-cause fix for 5/5 re-review violation |
 | V89 | Phase 2.5 Prior Art Vicinity check (MANDATORY): each Q3 method sketch runs 2 arXiv searches before finalizing; DROP if full duplicate found; target ≥30% pre-Phase-3 kill rate |
+| V93 | Complete kill audit trail: pre-triage cuts + Prior Art Vicinity drops now logged to killed-ideas.md (new sections); `runs funnel` Phase 3 entry count now accurate |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -187,6 +188,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V88 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V87 |
 | V90 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V89 |
 | V92 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V91 |
+| V94 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V93 |
 
 ---
 

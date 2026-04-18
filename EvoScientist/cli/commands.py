@@ -4144,13 +4144,22 @@ def runs_funnel(
     cryst_kill_log = 0
     critic_kill_log = 0
     panel_kill_log = 0
+    pretriage_kill_log = 0
+    pa_drop_log = 0
     for ki in ki_files:
         txt = ki.read_text(errors="replace")
         sections = _re.split(r"^## ", txt, flags=_re.MULTILINE)
         for sec in sections:
             header = sec.split("\n", 1)[0].lower()
-            count = len(_re.findall(r"^### ", sec, _re.MULTILINE))
-            if "crystallizer" in header:
+            # count rows in tables (| col | col |) or ### entries
+            row_count = len(_re.findall(r"^\|[^-]", sec, _re.MULTILINE))
+            h3_count = len(_re.findall(r"^### ", sec, _re.MULTILINE))
+            count = max(row_count - 1, 0) or h3_count  # -1 for header row
+            if "prior art vicinity" in header:
+                pa_drop_log += count
+            elif "pre-triage" in header or "pretriage" in header:
+                pretriage_kill_log += count
+            elif "crystallizer" in header:
                 cryst_kill_log += count
             elif "critic" in header:
                 critic_kill_log += count
@@ -4168,12 +4177,14 @@ def runs_funnel(
     ep_total = ep_pass + ep_revise + ep_reject
 
     # ── Derive funnel counts ───────────────────────────────────────────────
-    # Use killed-ideas.md as ground truth for kill counts if available
+    # Prefer killed-ideas.md (V93+) over inline annotations for PA drops
+    pa_k = pa_drop_log or prior_art_drops
+    pretriage_k = pretriage_kill_log
     cryst_k = cryst_kill_log or cryst_kills
     critic_k = critic_kill_log
     panel_k = panel_kill_log or ep_reject
     # Phase 3 entry = survivors + all phase-3 kills
-    phase3_entry = phase3_survivors + cryst_k + critic_k
+    phase3_entry = phase3_survivors + cryst_k + critic_k + pretriage_k
     final_pass = ep_pass
 
     # ── Render funnel ──────────────────────────────────────────────────────
@@ -4195,10 +4206,12 @@ def runs_funnel(
         console.print(f"  [{style}]{label:<28}[/{style}] {b}  [bold]{n:>3}[/bold]  [dim]{pct:>4}[/dim]{note_s}")
 
     row("Phase 2.5 sketches", total_sketches, "cyan")
-    if prior_art_drops > 0:
-        row("  Prior Art drops (V89)", prior_art_drops, "yellow", "killed before Phase 3")
-    phase3_in = total_sketches - prior_art_drops if total_sketches else phase3_entry
-    row("Phase 3 entry", phase3_in if total_sketches else phase3_entry, "cyan")
+    if pa_k > 0:
+        row("  Prior Art drops (V89)", pa_k, "yellow", "killed before Phase 3")
+    if pretriage_k > 0:
+        row("  Pre-triage cuts (V93)", pretriage_k, "yellow", "ranked out before critic loop")
+    phase3_in = phase3_entry if (pa_k or pretriage_k or not total_sketches) else (total_sketches - pa_k - pretriage_k)
+    row("Phase 3 entry", phase3_in, "cyan")
     if cryst_k:
         row("  Crystallizer kills", cryst_k, "red", "low novelty / trivial extension")
     if critic_k:
@@ -4215,10 +4228,10 @@ def runs_funnel(
     if total_sketches > 0 and phase3_survivors > 0:
         overall_rate = phase3_survivors / total_sketches * 100
         console.print(f"  [dim]Overall survival rate: {phase3_survivors}/{total_sketches} = {overall_rate:.0f}%[/dim]")
-    if total_sketches > 0 and prior_art_drops > 0:
-        pa_rate = prior_art_drops / total_sketches * 100
+    if total_sketches > 0 and pa_k > 0:
+        pa_rate = pa_k / total_sketches * 100
         target_color = "green" if pa_rate >= 30 else "yellow"
-        console.print(f"  [dim]Prior Art pre-filter (V89): [{target_color}]{prior_art_drops}/{total_sketches} = {pa_rate:.0f}%[/{target_color}]  (target ≥30%)[/dim]")
+        console.print(f"  [dim]Prior Art pre-filter (V89): [{target_color}]{pa_k}/{total_sketches} = {pa_rate:.0f}%[/{target_color}]  (target ≥30%)[/dim]")
     elif total_sketches > 0:
         console.print(f"  [dim]Prior Art pre-filter: no DROP annotations found (V89 data requires a new run)[/dim]")
     console.print()

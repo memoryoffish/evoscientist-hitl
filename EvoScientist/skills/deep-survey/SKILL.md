@@ -503,6 +503,8 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
      2. Combination query: `"[technique A] + [technique B]" arXiv [topic domain]`
    - Record search results inline in questions.md as `Prior Art Vicinity:` field
    - **If a search returns a paper that fully implements the proposed method: DROP the sketch immediately.**
+     Mark the sketch as `**STATUS: DROPPED — Prior Art**` in questions.md.
+     **Log the drop to killed-ideas.md under `## Prior Art Vicinity Drops (Phase 2.5)` section.**
    - If closest prior art only partially overlaps: keep the sketch and note the novelty delta
      in a `Novelty Delta:` field (e.g., "KIVI does 2-bit quantization but not per-head routing")
    - This eliminates obvious duplicates at Phase 2.5, saving multiple Phase 3 iterations
@@ -658,6 +660,7 @@ for iteration in 1..5:
       orchestrator MUST rank and cut to top 8 before the first critic iteration.
       Use this quick heuristic: mechanism_specificity × cross_paper_insight × feasibility.
       Kill the bottom ideas with reason "pre-triage cut — reduced to 8 before Phase 3."
+      **Log all pre-triage kills to killed-ideas.md under `## Pre-Triage Kills` section.**
     - After critic iteration 1, if >8 ideas have PASS status, apply TRIAGE:
       1. Rank all PASS ideas by critic score
       2. Keep top 8 (or fewer if there are NOVEL-tagged ideas below the cut)
@@ -1247,6 +1250,12 @@ Each expert (A/B/C/D) is a separate subagent invocation that sees ONLY the ideas
    ```
    # Killed Ideas Log
    
+   ## Prior Art Vicinity Drops (Phase 2.5)
+   | Sketch | Full Duplicate Paper | arXiv ID |
+   
+   ## Pre-Triage Kills (before Phase 3)
+   | Idea | Kill Reason | Rank (N/M) |
+   
    ## Crystallizer Kills (Phase 3)
    | Idea | Kill Reason | Prior Art (if applicable) | Iteration |
    
@@ -1264,6 +1273,7 @@ Each expert (A/B/C/D) is a separate subagent invocation that sees ONLY the ideas
    ```
    This file is essential for audit trail and for the user to understand WHY
    ideas were removed. Do NOT skip this step.
+   Log kills from EVERY stage — Prior Art drops, pre-triage, crystallizer, critic, expert panel.
 
 4. **Compile detailed report.md** — to `/artifacts/{topic}-survey/report.md`:
    ```
