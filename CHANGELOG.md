@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V68 — CHANGELOG/RETROSPECTIVE to V67 (2026-04-18)
+
+CHANGELOG updated with V67-V68. RETROSPECTIVE updated to V68.
+
+## V67 — `runs prep-note` Lists Specific Method Names (2026-04-18)
+
+Updated `runs prep-note` to include a "Specific Methods Already in Portfolio (DO NOT REPRODUCE)"
+section with up to 30 exact method names from all other runs' `crystallized-methods.md` files.
+
+This upgrades portfolio deduplication from category-level to method-name-level:
+- Before: "Quantization: 6 methods (avoid)" — agent could still re-propose named variants
+- After: Lists each method by name — "CRAQ", "MABA", "HybridKV", etc. explicitly off-limits
+
 ## V66 — CHANGELOG/RETROSPECTIVE to V65 (2026-04-18)
 
 CHANGELOG updated with V65-V66. RETROSPECTIVE updated to V66.
