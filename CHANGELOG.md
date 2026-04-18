@@ -4,6 +4,25 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V55 — CHANGELOG/RETROSPECTIVE to V54 (2026-04-18)
+
+CHANGELOG updated with V54-V55. RETROSPECTIVE updated to V55.
+
+## V54 — `runs suggest` Research Portfolio Gap Recommendations (2026-04-18)
+
+New `evoscientist runs suggest` command: analyzes the run portfolio from four
+angles — underexplored topics (≤1 run), low-PASS topics (need fresh angle),
+method categories with few experiments, and high-value gaps from gap-map.md
+files — then gives a single top recommendation for the next run.
+
+Also promoted `_TOPIC_KEYWORDS` to module level (was local to `runs_topics`)
+so `runs suggest` can reuse it without duplication.
+
+```bash
+evoscientist runs suggest              # full recommendation report
+evoscientist runs suggest --top-gaps 3  # fewer gap suggestions
+```
+
 ## V53 — CHANGELOG/RETROSPECTIVE to V52 (2026-04-18)
 
 CHANGELOG updated with V52-V53. RETROSPECTIVE updated to V53.
