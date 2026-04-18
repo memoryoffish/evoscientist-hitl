@@ -697,13 +697,13 @@ def status(
                 ("landscape.md",                   True,       (td / "landscape.md").exists()),
                 ("deep-analysis.md",               True,       (td / "deep-analysis.md").exists()),
                 ("questions.md",                   True,       (td / "questions.md").exists()),
-                ("crystallized-methods.md",        True,       (td / "crystallized-methods.md").exists()),
+                ("crystallized-methods.md",        True,       _has_crystallized_methods(td)),
                 ("killed-ideas.md",                True,       ki_path_s.exists()),
                 ("killed-ideas.md §PA-drops",      False,      bool(re.search(r"^## Prior Art Vicinity", ki_text_s, re.MULTILINE))),
                 ("killed-ideas.md §pre-triage",    False,      bool(re.search(r"^## Pre-Triage", ki_text_s, re.MULTILINE))),
                 ("critic-reviews/",                True,       _has("critic-reviews/critic-*.md")),
-                ("expert-panel-review.md",         True,       (td / "expert-panel-review.md").exists()),
-                ("expert-panel-review-revised.md", has_revise, (td / "expert-panel-review-revised.md").exists()),
+                ("expert-panel-review.md",         True,       (td / "expert-panel-review.md").exists() or (td / "expert-panel" / "expert-panel-review.md").exists()),
+                ("expert-panel-review-revised.md", has_revise, (td / "expert-panel-review-revised.md").exists() or (td / "expert-panel" / "expert-panel-review-revised.md").exists()),
                 ("summary.md",                     True,       (td / "summary.md").exists()),
                 ("report.md",                      True,       (td / "report.md").exists()),
                 ("summary-plain.md",               True,       (td / "summary-plain.md").exists()),
@@ -1246,14 +1246,14 @@ def runs_check(
             ("deep-analysis.md",                True,       (topic_dir / "deep-analysis.md").exists()),
             ("gap-map.md",                      False,      (topic_dir / "gap-map.md").exists()),
             ("questions.md",                    True,       (topic_dir / "questions.md").exists()),
-            ("crystallized-methods.md",         True,       (topic_dir / "crystallized-methods.md").exists()),
+            ("crystallized-methods.md",         True,       _has_crystallized_methods(topic_dir)),
             ("critic-reviews/",                 True,       has_any("critic-reviews/critic-*.md")),
             ("iterations/",                     False,      has_any("iterations/iteration-*.md")),
             ("killed-ideas.md",                 True,       ki_path.exists()),
             ("killed-ideas.md §PA-drops",       False,      ki_has_pa_section),
             ("killed-ideas.md §pre-triage",     False,      ki_has_pretriage_section),
-            ("expert-panel-review.md",          True,       (topic_dir / "expert-panel-review.md").exists()),
-            ("expert-panel-review-revised.md",  has_revise, (topic_dir / "expert-panel-review-revised.md").exists()),
+            ("expert-panel-review.md",          True,       (topic_dir / "expert-panel-review.md").exists() or (topic_dir / "expert-panel" / "expert-panel-review.md").exists()),
+            ("expert-panel-review-revised.md",  has_revise, (topic_dir / "expert-panel-review-revised.md").exists() or (topic_dir / "expert-panel" / "expert-panel-review-revised.md").exists()),
             ("summary.md",                      True,       (topic_dir / "summary.md").exists()),
             ("report.md",                       True,       (topic_dir / "report.md").exists()),
             ("summary-plain.md ⭐",             True,       (topic_dir / "summary-plain.md").exists()),
@@ -2039,8 +2039,38 @@ def _find_expert_panel_file(run_dir: Path) -> Path | None:
     arts = run_dir / "artifacts"
     if not arts.exists():
         return None
+    # rglob already descends into subdirs, so this handles both
+    # `{td}/expert-panel-review.md` and nested `{td}/expert-panel/expert-panel-review.md`
     matches = list(arts.rglob("expert-panel-review.md"))
     return matches[0] if matches else None
+
+
+def _find_crystallized_methods(topic_dir: Path) -> list[Path]:
+    """Return crystallized-methods files (single or batched).
+
+    Pipeline may produce either:
+      - single `crystallized-methods.md`, OR
+      - batched `crystallized-methods-batch1.md`, `crystallized-methods-batch2.md`, ...
+
+    When both exist, prefer the single file (crystallized-methods.md); otherwise
+    return all batch files sorted by name.
+    """
+    single = topic_dir / "crystallized-methods.md"
+    if single.exists():
+        return [single]
+    return sorted(topic_dir.glob("crystallized-methods-batch*.md"))
+
+
+def _has_crystallized_methods(topic_dir: Path) -> bool:
+    return bool(_find_crystallized_methods(topic_dir))
+
+
+def _read_crystallized_methods(topic_dir: Path) -> str:
+    """Return concatenated content of all crystallized-methods file(s)."""
+    files = _find_crystallized_methods(topic_dir)
+    if not files:
+        return ""
+    return "\n\n".join(p.read_text(errors="replace") for p in files)
 
 
 @runs_app.command("timeline")
@@ -5557,29 +5587,52 @@ def runs_promote(
         console.print(f"[red]Run not found: {run_name}[/red]")
         raise typer.Exit(1)
 
-    # Find crystallized-methods.md
+    # Find crystallized-methods.md (single or batched). When batched, each batch
+    # is parsed independently to preserve per-batch method numbering, then method
+    # numbers are re-indexed globally so the user sees a flat 1..N list.
     art_dir = run_dir / "artifacts"
-    cm_files = list(art_dir.rglob("crystallized-methods.md")) if art_dir.exists() else []
+    cm_files: list[Path] = []
+    if art_dir.exists():
+        for topic in art_dir.iterdir():
+            if not topic.is_dir():
+                continue
+            cm_files.extend(_find_crystallized_methods(topic))
     if not cm_files:
         console.print(f"[yellow]No crystallized-methods.md found in {run_name}[/yellow]")
         raise typer.Exit(1)
-    cm_path = cm_files[0]
-    cm_text = cm_path.read_text(errors="replace")
 
-    # Parse method sections
+    # Use the first file's directory for locating expert-panel-review.md
+    cm_path = cm_files[0]
+
+    # Method header: colon/period separator is mandatory to avoid matching
+    # "### Method 1 (ESK) - HIGH PRIORITY" in Recommendations sections.
     _METHOD_HDR = re.compile(
-        r"^(?P<hdr>#{2,4}\s+(?:(?:✅|🔄|❌)\s+)?(?:METHOD|Idea|M)\s*(?P<num>\d+)[:\.]?\s*(?P<name>.+))$",
+        r"^(?P<hdr>#{2,4}\s+(?:(?:✅|🔄|❌)\s+)?(?:METHOD|Idea|M)\s*(?P<num>\d+)[:\.]\s*(?P<name>.+))$",
         re.IGNORECASE | re.MULTILINE,
     )
-    sections: list[tuple[int, str, str]] = []  # (num, name, content)
-    matches = list(_METHOD_HDR.finditer(cm_text))
-    for i, m in enumerate(matches):
-        num = int(m.group("num"))
-        name = m.group("name").strip()
-        start = m.start()
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(cm_text)
-        content = cm_text[start:end].strip()
-        sections.append((num, name, content))
+    # Sections after these level-2 headings are secondary (recommendations,
+    # killed tables, summaries) — strip them before parsing method headers.
+    _STOP_SECTIONS = re.compile(
+        r"^##\s+(Killed Ideas|Summary|Recommendations?|Key Prior Art|Notes|Legend)\b",
+        re.IGNORECASE | re.MULTILINE,
+    )
+
+    sections: list[tuple[int, str, str]] = []  # (num_global, name, content)
+    global_num = 0
+    for f in cm_files:
+        cm_text = f.read_text(errors="replace")
+        stop_match = _STOP_SECTIONS.search(cm_text)
+        method_scope = cm_text[:stop_match.start()] if stop_match else cm_text
+        matches = list(_METHOD_HDR.finditer(method_scope))
+        for i, m in enumerate(matches):
+            global_num += 1
+            name = m.group("name").strip()
+            start = m.start()
+            end = matches[i + 1].start() if i + 1 < len(matches) else len(method_scope)
+            content = method_scope[start:end].strip()
+            sections.append((global_num, name, content))
+    # For single-file backward compat, keep cm_text defined (used by PASS detection)
+    cm_text = "\n\n".join(p.read_text(errors="replace") for p in cm_files)
 
     if not sections:
         console.print(f"[yellow]No parseable method sections found in {cm_path.name}[/yellow]")
@@ -5587,17 +5640,26 @@ def runs_promote(
 
     if method_num is None:
         # List available methods
-        console.print(f"\n[bold]Methods in {run_name}[/bold]  [dim]({cm_path.name})[/dim]\n")
+        cm_label = cm_path.name if len(cm_files) == 1 else f"{len(cm_files)} batched files"
+        console.print(f"\n[bold]Methods in {run_name}[/bold]  [dim]({cm_label})[/dim]\n")
+        # Collect expert-panel text (flat + nested layouts)
+        ep_texts: list[str] = []
+        for candidate in [
+            cm_path.parent / "expert-panel-review.md",
+            cm_path.parent / "expert-panel-review-revised.md",
+            cm_path.parent / "expert-panel" / "expert-panel-review.md",
+            cm_path.parent / "expert-panel" / "expert-panel-review-revised.md",
+        ]:
+            if candidate.exists():
+                ep_texts.append(candidate.read_text(errors="replace"))
+        ep_txt_all = "\n\n".join(ep_texts)
         for num, name, _ in sections:
             ep_icon = ""
-            # Check if this method passed expert panel (look for PASS near its name)
-            ep_file = cm_path.parent / "expert-panel-review.md"
-            if ep_file.exists():
-                ep_txt = ep_file.read_text(errors="replace")
-                if re.search(re.escape(name[:30]), ep_txt, re.IGNORECASE):
-                    if re.search(r"\bPASS\b", ep_txt[ep_txt.lower().find(name[:20].lower()):
-                                                     ep_txt.lower().find(name[:20].lower()) + 200]):
-                        ep_icon = "  [green]★ PASS[/green]"
+            if ep_txt_all:
+                name_key = name[:20].lower()
+                idx = ep_txt_all.lower().find(name_key)
+                if idx >= 0 and re.search(r"\bPASS\b", ep_txt_all[idx:idx + 300]):
+                    ep_icon = "  [green]★ PASS[/green]"
             console.print(f"  [bold]{num}[/bold]  {name}{ep_icon}")
         console.print(f"\n[dim]Run: evoscientist runs promote {run_name} <number>[/dim]")
         return
