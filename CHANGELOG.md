@@ -4,6 +4,37 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V60 — CHANGELOG/RETROSPECTIVE to V59 (2026-04-18)
+
+CHANGELOG updated with V58-V60. RETROSPECTIVE updated to V60.
+
+## V59 — `runs suggest --generate-prompt` Ready-to-Paste Run Prompt (2026-04-18)
+
+New `--generate-prompt` / `-g` flag for `evoscientist runs suggest`: synthesizes
+analysis results (underexplored topic, untried method categories, cross-run gaps)
+into a complete, ready-to-paste run prompt with suggested run name and launch command.
+
+```bash
+evoscientist runs suggest --generate-prompt
+evoscientist runs suggest -g
+```
+
+## V58 — Phase 3 Critic Loop Performance Optimization (2026-04-18)
+
+Four targeted improvements to reduce Phase 3 average time (currently 23m avg, 54m max):
+
+1. **⚡ Fast-PASS shortcut**: If iteration 1 score ≥ 8.0 AND checklist gate passes
+   AND ≥2 METHOD ideas → skip remaining iterations, go directly to Phase 3.5.
+2. **🔴 dig_deeper item cap**: Critic may list MAX 3 items per idea. Eliminates
+   scope creep that caused research-agent to write 3000+ words per revision.
+3. **📉 Convergence Kill**: If a REVISE idea's score delta < 0.3 across 2 iterations
+   → auto-kill. Stops wasting iterations on stalled ideas.
+4. **Pre-triage before Phase 3**: If Phase 2.5 produces >8 ideas, cut to top 8
+   before first iteration (not after, which was the old behavior).
+
+Changes in: `SKILL.md` (loop protocol), `subagent.yaml` (critic-agent JSON schema),
+`prompts.py` (Phase 3 summary).
+
 ## V57 — CHANGELOG/RETROSPECTIVE to V56 (2026-04-18)
 
 CHANGELOG updated with V56-V57. RETROSPECTIVE updated to V57.
