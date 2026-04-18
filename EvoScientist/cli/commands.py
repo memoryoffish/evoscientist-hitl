@@ -1939,6 +1939,31 @@ def _parse_expert_panel(text: str) -> dict:
             )
             concern[key] = sum(1 for h in hits if h != "PASS")
 
+    # Format 2.5: "**Final Verdict: REVISE**" (bold inline style used by long-video-efficiency run)
+    if not panel_verdicts:
+        final_inline = re.findall(
+            r"\*\*Final Verdict:\s*[✅⚠️❌🚫]*\s*(PASS|REVISE|REJECT)\*\*",
+            text,
+        )
+        if final_inline:
+            for v in final_inline:
+                total += 1
+                if v == "PASS":
+                    pass_ += 1
+                elif v == "REVISE":
+                    revise += 1
+                else:
+                    reject += 1
+            _pass_like = {"PASS", "CLEAR", "CRYSTAL_CLEAR", "SOUND", "APPROVED", "OK",
+                           "CONFIRMED_NOVEL", "MOSTLY_CLEAR", "NOVEL"}
+            for label, key in [("A", "a"), ("B", "b"), ("C", "c"), ("D", "d")]:
+                hits = re.findall(
+                    rf"###\s+Expert {label}[^:]*:\s+(\w+)",
+                    text,
+                )
+                concern[key] = sum(1 for h in hits if h.upper() not in _pass_like)
+            panel_verdicts = final_inline
+
     # Format 3: "### FINAL VERDICT: REVISE" (val-kvcache-v3 style)
     if not panel_verdicts:
         final_verdicts = re.findall(r"###\s+FINAL VERDICT:\s*(PASS|REVISE|REJECT)", text)
@@ -4380,6 +4405,11 @@ def runs_reflect(
     console.print(f"\n[bold]Post-Run Reflection:[/bold] {run_name}\n")
 
     # ── Killed ideas by stage ──────────────────────────────────────────────
+    # Section headers that are NOT kill listings (summary tables, glossaries, etc.)
+    _NON_KILL_SECTIONS = {
+        "summary statistics", "key prior art references", "statistics",
+        "legend", "notes", "glossary",
+    }
     kill_summary: dict[str, list[str]] = {}
     ki_path = (td / "killed-ideas.md") if td else None
     if ki_path and ki_path.exists():
@@ -4388,25 +4418,66 @@ def runs_reflect(
             hdr = sec.split("\n", 1)[0].strip()
             if not hdr:
                 continue
-            # Count ideas in this section
-            idea_names = re.findall(r"^\|\s*([^|–-][^|]{3,}?)\s*\|", sec, re.MULTILINE)
-            idea_names = [n.strip() for n in idea_names if not re.match(r"[-—\s]+$", n) and n.strip() not in ("Idea", "Sketch", "Name", "Method")]
+            if hdr.lower() in _NON_KILL_SECTIONS:
+                continue
+            # Parse markdown table rows — extract idea name from the right column.
+            # Supports two common layouts:
+            #   (a) | # | Idea | Type | ... |      → idea is 2nd cell (when 1st is numeric)
+            #   (b) | arXiv ID | Title | ... |    → idea is 1st cell
+            table_ideas: list[str] = []
+            for line in sec.splitlines():
+                if not line.startswith("|"):
+                    continue
+                cells = [c.strip() for c in line.strip("|").split("|")]
+                cells = [c for c in cells if c]
+                if len(cells) < 2:
+                    continue
+                if all(re.match(r"[-:]+$", c) for c in cells):
+                    continue
+                if cells[0].lower() in ("#", "idx", "idea", "sketch", "name", "method", "arxiv id", "kill category"):
+                    continue
+                if re.match(r"(\*\*)?\d+(\*\*)?$", cells[0]):
+                    if len(cells) >= 2:
+                        table_ideas.append(cells[1])
+                else:
+                    table_ideas.append(cells[0])
             h3_names = re.findall(r"^### (.+)", sec, re.MULTILINE)
-            names = h3_names or idea_names
+            # Filter out sub-section headings that indicate absence of kills
+            h3_names = [n for n in h3_names if "no kill" not in n.lower()]
+            bullet_names = [
+                m.group(1).strip()
+                for m in re.finditer(r"^\s*[-*]\s+(?:\*\*)?(.+?)(?:\*\*)?\s*$", sec, re.MULTILINE)
+            ]
+            names = h3_names or table_ideas or bullet_names
+            names = [n for n in names if n and len(n) > 2 and not re.match(r"^[-=_—\s]+$", n)]
             if names:
                 kill_summary[hdr] = names[:10]
 
     # ── Surviving methods ──────────────────────────────────────────────────
-    surviving = []
+    surviving: list[str] = []
     if td:
-        cm_path = td / "crystallized-methods.md"
-        if cm_path.exists():
-            surviving = re.findall(r"^###\s+(?:Method\s+\d+|✅[^:]+):\s*(.+)", cm_path.read_text(errors="replace"), re.MULTILINE)
+        # Single-file layout OR batched layout (crystallized-methods-batch1.md, batch2.md, ...)
+        cm_files = [td / "crystallized-methods.md"]
+        cm_files += sorted(td.glob("crystallized-methods-batch*.md"))
+        cm_text_parts = [p.read_text(errors="replace") for p in cm_files if p.exists()]
+        cm_combined = "\n\n".join(cm_text_parts)
+        if cm_combined:
+            # Accept: ### Method N: Name   |   ### ✅ Name   |   ### M1: Name
+            surviving = re.findall(
+                r"^###\s+(?:(?:Method|Idea|M)\s*\d+|✅[^:]+):\s*(.+)",
+                cm_combined,
+                re.MULTILINE,
+            )
 
     # ── Expert panel ──────────────────────────────────────────────────────
     ep_pass = ep_revise = ep_reject = ep_total = 0
     if td:
-        for ep in td.glob("expert-panel-review*.md"):
+        # Accept both flat ({td}/expert-panel-review*.md) and nested ({td}/expert-panel/*.md) layouts
+        ep_paths = list(td.glob("expert-panel-review*.md"))
+        ep_subdir = td / "expert-panel"
+        if ep_subdir.is_dir():
+            ep_paths += list(ep_subdir.glob("expert-panel-review*.md"))
+        for ep in ep_paths:
             vd = _parse_expert_panel(ep.read_text(errors="replace"))
             ep_pass += vd.get("pass_", 0)
             ep_revise += vd.get("revise", 0)

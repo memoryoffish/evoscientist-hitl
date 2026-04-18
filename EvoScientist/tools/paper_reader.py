@@ -354,11 +354,55 @@ async def parse_paper_pdf(
 def _get_vision_model():
     """Get a vision-capable LLM for figure analysis.
 
-    Tries to use the configured model; falls back to known vision-capable
-    models in order of preference.  Checks both native and custom provider
-    env vars (e.g. CUSTOM_ANTHROPIC_API_KEY, CUSTOM_OPENAI_API_KEY).
+    Priority:
+      1. Explicit ``EVOSCIENTIST_VISION_*`` override (MODEL/PROVIDER/API_KEY/BASE_URL)
+      2. Google Gemini Flash (if GOOGLE_API_KEY)
+      3. Anthropic Claude (ANTHROPIC_API_KEY or CUSTOM_ANTHROPIC_API_KEY)
+      4. OpenAI (OPENAI_API_KEY or CUSTOM_OPENAI_API_KEY)
     """
-    # Try Google Gemini Flash first (cheap, great at vision)
+    # 1. Explicit override — lets users pin vision to e.g. gpt-5.4 via ziplab
+    _vision_model = os.environ.get("EVOSCIENTIST_VISION_MODEL", "").strip()
+    if _vision_model:
+        _vision_provider = os.environ.get("EVOSCIENTIST_VISION_PROVIDER", "").strip().lower()
+        _vision_key = os.environ.get("EVOSCIENTIST_VISION_API_KEY", "").strip()
+        _vision_base = os.environ.get("EVOSCIENTIST_VISION_BASE_URL", "").strip()
+        try:
+            if _vision_provider in ("openai", "custom-openai", "") and (
+                "gpt" in _vision_model.lower() or _vision_provider.endswith("openai")
+            ):
+                from langchain_openai import ChatOpenAI
+
+                kw: dict = {"model": _vision_model, "temperature": 0, "max_tokens": 4096}
+                if _vision_key:
+                    kw["api_key"] = _vision_key
+                elif os.environ.get("CUSTOM_OPENAI_API_KEY"):
+                    kw["api_key"] = os.environ["CUSTOM_OPENAI_API_KEY"]
+                elif os.environ.get("OPENAI_API_KEY"):
+                    kw["api_key"] = os.environ["OPENAI_API_KEY"]
+                if _vision_base:
+                    kw["base_url"] = _vision_base.rstrip("/")
+                elif os.environ.get("CUSTOM_OPENAI_BASE_URL"):
+                    kw["base_url"] = os.environ["CUSTOM_OPENAI_BASE_URL"].rstrip("/")
+                return ChatOpenAI(**kw)
+            if _vision_provider in ("anthropic", "custom-anthropic") or "claude" in _vision_model.lower():
+                from langchain_anthropic import ChatAnthropic
+
+                kw = {"model": _vision_model, "temperature": 0, "max_tokens": 4096}
+                if _vision_key:
+                    kw["api_key"] = _vision_key
+                elif os.environ.get("CUSTOM_ANTHROPIC_API_KEY"):
+                    kw["api_key"] = os.environ["CUSTOM_ANTHROPIC_API_KEY"]
+                elif os.environ.get("ANTHROPIC_API_KEY"):
+                    kw["api_key"] = os.environ["ANTHROPIC_API_KEY"]
+                if _vision_base:
+                    kw["base_url"] = _vision_base.rstrip("/")
+                elif os.environ.get("CUSTOM_ANTHROPIC_BASE_URL"):
+                    kw["base_url"] = os.environ["CUSTOM_ANTHROPIC_BASE_URL"].rstrip("/")
+                return ChatAnthropic(**kw)
+        except Exception:
+            pass
+
+    # 2. Google Gemini Flash (cheap, great at vision)
     if os.environ.get("GOOGLE_API_KEY"):
         try:
             from langchain_google_genai import ChatGoogleGenerativeAI
@@ -591,12 +635,15 @@ async def extract_paper_figures(
         paper_name = arxiv_id if arxiv_id else "paper"
     safe_name = _sanitize_name(paper_name)
 
+    # Resolve output_dir via the active workspace (same root the LLM agent
+    # uses for file writes) so figures land alongside summary.md, etc.
+    from EvoScientist.paths import resolve_virtual_path
+
     if not output_dir:
-        output_dir = os.path.join(os.getcwd(), "artifacts", "figures")
-    # Resolve /artifacts/... paths relative to cwd (agent may pass absolute
-    # /artifacts/ from SKILL.md instructions, but root fs is read-only)
-    if output_dir.startswith("/artifacts"):
-        output_dir = os.path.join(os.getcwd(), output_dir.lstrip("/"))
+        output_dir = str(resolve_virtual_path("/artifacts/figures"))
+    elif output_dir.startswith("/"):
+        # Agent may pass absolute virtual paths like /artifacts/...
+        output_dir = str(resolve_virtual_path(output_dir))
     fig_dir = os.path.join(output_dir, safe_name)
     os.makedirs(fig_dir, exist_ok=True)
 

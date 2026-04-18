@@ -120,10 +120,39 @@ def _parse_agent_model_spec(spec: str) -> tuple[str, str | None]:
     return spec.strip(), None
 
 
+def _agent_env_prefix(agent_name: str) -> str:
+    """Build env-var prefix for a given agent.
+
+    `critic-agent` → `EVOSCIENTIST_AGENT_CRITIC`
+    `method-crystallizer-agent` → `EVOSCIENTIST_AGENT_METHOD_CRYSTALLIZER`
+    The trailing `_AGENT` suffix is stripped so env vars read naturally.
+    """
+    name = agent_name.upper().replace("-", "_")
+    if name.endswith("_AGENT"):
+        name = name[: -len("_AGENT")]
+    return f"EVOSCIENTIST_AGENT_{name}"
+
+
+def _read_agent_env_overrides(agent_name: str) -> dict[str, str]:
+    """Read per-agent env vars: MODEL, PROVIDER, API_KEY, BASE_URL.
+
+    Returns a dict with only the keys that have non-empty values.
+    """
+    import os as _os
+
+    prefix = _agent_env_prefix(agent_name)
+    result: dict[str, str] = {}
+    for suffix in ("MODEL", "PROVIDER", "API_KEY", "BASE_URL"):
+        val = _os.environ.get(f"{prefix}_{suffix}", "").strip()
+        if val:
+            result[suffix.lower()] = val
+    return result
+
+
 def _resolve_model_for_agent(
     agent_name: str,
     yaml_model: str | None,
-    model_overrides: dict[str, str],
+    model_overrides: dict[str, Any],
     worker_model: str,
     worker_provider: str,
     worker_agents: set[str],
@@ -132,25 +161,64 @@ def _resolve_model_for_agent(
     """Resolve a model instance for a subagent.
 
     Priority (highest to lowest):
-        1. ``agent_models`` config: per-agent override (e.g. {"code-agent": "gpt-5.3-codex:openai"})
-        2. ``worker_model`` config: applies to worker_agents (code-agent, debug-agent)
-        3. ``model`` field in subagent.yaml
-        4. None — inherits the main agent's model
+        1. Per-agent env vars: ``EVOSCIENTIST_AGENT_<NAME>_{MODEL,PROVIDER,API_KEY,BASE_URL}``
+           — each agent can use a different provider + endpoint + key. Only MODEL is required
+           to trigger this path; other fields default (provider from model registry, key/url from
+           provider env var).
+        2. ``agent_models`` config: per-agent override as JSON dict. Each value is either a
+           ``"model:provider"`` string (legacy) or a dict
+           ``{"model": "...", "provider": "...", "api_key": "...", "base_url": "..."}``.
+        3. ``worker_model`` config: applies to worker_agents (code-agent, debug-agent).
+        4. ``model`` field in subagent.yaml.
+        5. None — inherits the main agent's model.
 
     Returns a BaseChatModel instance or None (inherit main model).
     """
     from .llm import get_chat_model
 
-    # 1. Per-agent override from config
+    # 1. Per-agent env vars (highest — operator intent in .env wins)
+    env_overrides = _read_agent_env_overrides(agent_name)
+    if env_overrides.get("model"):
+        cache_key = f"env:{agent_name}:{env_overrides.get('model')}:{env_overrides.get('provider','')}:{env_overrides.get('base_url','')}"
+        if cache_key not in model_cache:
+            extra: dict[str, Any] = {}
+            if env_overrides.get("api_key"):
+                extra["api_key"] = env_overrides["api_key"]
+            if env_overrides.get("base_url"):
+                extra["base_url"] = env_overrides["base_url"]
+            model_cache[cache_key] = get_chat_model(
+                model=env_overrides["model"],
+                provider=env_overrides.get("provider") or None,
+                **extra,
+            )
+        return model_cache[cache_key]
+
+    # 2. Per-agent override from agent_models JSON config
     if agent_name in model_overrides:
         spec = model_overrides[agent_name]
+        # Support dict form: {"model": "...", "provider": "...", "api_key": "...", "base_url": "..."}
+        if isinstance(spec, dict):
+            cache_key = f"override-dict:{agent_name}:{sorted(spec.items())}"
+            if cache_key not in model_cache:
+                extra = {}
+                if spec.get("api_key"):
+                    extra["api_key"] = spec["api_key"]
+                if spec.get("base_url"):
+                    extra["base_url"] = spec["base_url"]
+                model_cache[cache_key] = get_chat_model(
+                    model=spec.get("model"),
+                    provider=spec.get("provider") or None,
+                    **extra,
+                )
+            return model_cache[cache_key]
+        # Legacy string form: "model:provider"
         cache_key = f"override:{spec}"
         if cache_key not in model_cache:
-            model, provider = _parse_agent_model_spec(spec)
+            model, provider = _parse_agent_model_spec(str(spec))
             model_cache[cache_key] = get_chat_model(model=model, provider=provider)
         return model_cache[cache_key]
 
-    # 2. Worker model for code/debug agents
+    # 3. Worker model for code/debug agents
     if worker_model and agent_name in worker_agents:
         cache_key = f"worker:{worker_model}:{worker_provider}"
         if cache_key not in model_cache:
@@ -160,7 +228,7 @@ def _resolve_model_for_agent(
             )
         return model_cache[cache_key]
 
-    # 3. Model from YAML
+    # 4. Model from YAML
     if yaml_model:
         cache_key = f"yaml:{yaml_model}"
         if cache_key not in model_cache:
@@ -168,7 +236,7 @@ def _resolve_model_for_agent(
             model_cache[cache_key] = get_chat_model(model=model, provider=provider)
         return model_cache[cache_key]
 
-    # 4. None — inherit main model
+    # 5. None — inherit main model
     return None
 
 
@@ -218,8 +286,9 @@ def load_subagents(
 
     prompt_refs = prompt_refs or {}
 
-    # Parse per-agent model overrides
-    model_overrides: dict[str, str] = {}
+    # Parse per-agent model overrides. Each value may be a "model:provider" string
+    # or a dict {"model": ..., "provider": ..., "api_key": ..., "base_url": ...}.
+    model_overrides: dict[str, Any] = {}
     if agent_models:
         try:
             model_overrides = _json.loads(agent_models)

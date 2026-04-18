@@ -292,19 +292,23 @@ def get_chat_model(
     )
     _is_openai_proxy = False
     _original_provider: str | None = None
+    # NOTE: kwargs.setdefault(...) below lets callers pre-inject api_key/base_url
+    # (e.g. per-agent overrides from utils._resolve_model_for_agent) without being
+    # overwritten by env vars. Env vars remain the default when caller omits them.
     if provider == "anthropic":
         base_url = os.environ.get("ANTHROPIC_BASE_URL", "")
         if base_url:
-            kwargs["base_url"] = base_url
+            kwargs.setdefault("base_url", base_url)
         api_key = os.environ.get("ANTHROPIC_API_KEY", "")
         if api_key:
-            kwargs["api_key"] = api_key
+            kwargs.setdefault("api_key", api_key)
 
     # Native OpenAI base_url override (e.g. ccproxy Codex at localhost:8000/codex/v1)
     elif provider == "openai":
         base_url = os.environ.get("OPENAI_BASE_URL", "")
         if base_url:
-            kwargs["base_url"] = base_url
+            kwargs.setdefault("base_url", base_url)
+        if kwargs.get("base_url"):
             _is_openai_proxy = _is_ccproxy_codex()
             if _is_openai_proxy:
                 # Default to Chat Completions for ccproxy: its Chat
@@ -317,13 +321,13 @@ def get_chat_model(
                 kwargs.setdefault("streaming", False)
         api_key = os.environ.get("OPENAI_API_KEY", "")
         if api_key:
-            kwargs["api_key"] = api_key
+            kwargs.setdefault("api_key", api_key)
 
     # OpenAI-routed providers → route through OpenAI provider with base_url
     elif provider in _OPENAI_ROUTED_PROVIDERS:
         base_url_default, api_key_env = _OPENAI_ROUTED_PROVIDERS[provider]
         if provider == "custom-openai":
-            base_url = os.environ.get("CUSTOM_OPENAI_BASE_URL", "")
+            base_url = kwargs.get("base_url") or os.environ.get("CUSTOM_OPENAI_BASE_URL", "")
             if not base_url:
                 raise ValueError(
                     "CUSTOM_OPENAI_BASE_URL environment variable is required when using "
@@ -334,10 +338,10 @@ def get_chat_model(
         else:
             base_url = base_url_default
         if base_url:
-            kwargs["base_url"] = base_url
+            kwargs.setdefault("base_url", base_url)
         api_key = os.environ.get(api_key_env, "")
         if api_key:
-            kwargs["api_key"] = api_key
+            kwargs.setdefault("api_key", api_key)
         # SiliconFlow: disable thinking — LangChain drops reasoning_content
         # from history, causing error 20015 on multi-turn requests.
         if provider == "siliconflow":
@@ -350,7 +354,7 @@ def get_chat_model(
         _is_third_party = True
         api_key = os.environ.get("OPENROUTER_API_KEY", "")
         if api_key:
-            kwargs["api_key"] = api_key
+            kwargs.setdefault("api_key", api_key)
         # Enable reasoning; disable summary to avoid multi-turn schema errors.
         effort = os.environ.get("EVOSCIENTIST_REASONING_EFFORT", "").strip() or "high"
         kwargs.setdefault("reasoning", {"effort": effort, "summary": "disabled"})
@@ -359,7 +363,7 @@ def get_chat_model(
     elif provider in _ANTHROPIC_ROUTED_PROVIDERS:
         base_url_default, api_key_env = _ANTHROPIC_ROUTED_PROVIDERS[provider]
         if provider == "custom-anthropic":
-            base_url = os.environ.get("CUSTOM_ANTHROPIC_BASE_URL", "")
+            base_url = kwargs.get("base_url") or os.environ.get("CUSTOM_ANTHROPIC_BASE_URL", "")
             if not base_url:
                 raise ValueError(
                     "CUSTOM_ANTHROPIC_BASE_URL environment variable is required when using "
@@ -370,17 +374,17 @@ def get_chat_model(
         else:
             base_url = base_url_default
         if base_url:
-            kwargs["base_url"] = base_url
+            kwargs.setdefault("base_url", base_url)
         api_key = os.environ.get(api_key_env, "")
         if api_key:
-            kwargs["api_key"] = api_key
+            kwargs.setdefault("api_key", api_key)
         _original_provider = provider
         provider = "anthropic"
 
     elif provider == "ollama":
         base_url = os.environ.get("OLLAMA_BASE_URL", "")
         if base_url:
-            kwargs["base_url"] = base_url
+            kwargs.setdefault("base_url", base_url)
 
     _apply_auto_config(provider, model_id, _is_third_party, kwargs, _original_provider)
 

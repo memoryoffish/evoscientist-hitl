@@ -2,6 +2,13 @@
 
 <h3 align="center">Customize your EvoScientist — harness it, make it yours.</h3>
 
+| Doc                                                        | Description                                                                     |
+|------------------------------------------------------------|---------------------------------------------------------------------------------|
+| [Usage Guide](usage-guide.md)                              | How to run a deep-survey from scratch — prompts, pipeline phases, reading results |
+| [Maintenance Guide](maintenance-guide.md)                  | How to tune thresholds, add stages, fix common issues, validate changes          |
+
+## Recipes
+
 | Recipe                                                     | Description                                                                     |
 |------------------------------------------------------------|---------------------------------------------------------------------------------|
 | [macOS 24/7 Deployment](recipes/deployment-macos-24h.md)   | Run EvoScientist as an always-on service on macOS with OAuth + Telegram + STT   |
