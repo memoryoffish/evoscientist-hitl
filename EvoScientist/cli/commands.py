@@ -934,8 +934,9 @@ def runs_callback(ctx: typer.Context):
       similar   Cross-run method deduplication via TF-IDF similarity
       search    Full-text search across run artifacts
       export    Export run metadata and analytics to JSON
-      topics       Group runs by research area with per-topic statistics
-      leaderboard  Rank runs by quality metrics (critic score, PASS rate)
+      topics          Group runs by research area with per-topic statistics
+      leaderboard     Rank runs by quality metrics (critic score, PASS rate)
+      method-patterns Categorize methods by ML approach type, show survival rates
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2848,6 +2849,207 @@ def runs_leaderboard(
 
     console.print(tbl)
     console.print("\n[dim]Score = 0.5×AvgCritic + 3×PASS − 0.5×REJECT + artifact_bonus[/dim]")
+
+
+# ---------------------------------------------------------------------------
+# Method category patterns for runs method-patterns
+# ---------------------------------------------------------------------------
+_METHOD_CATEGORIES: list[tuple[str, str]] = [
+    (r"quantiz|quant|precision|int\d|fp\d|\d-bit|mixed.precision|weight.*compress", "Quantization"),
+    (r"evict|eviction|offload|swap|budget.*kv|kv.*budget|token.*drop|drop.*token", "KV Eviction / Offload"),
+    (r"sparse|sparsit|window.*attn|local.*attn|pattern.*attn|attn.*pattern|block.*sparse", "Sparse Attention"),
+    (r"specul|spec.*decod|draft|predict.*token|token.*predict", "Speculative Decoding"),
+    (r"distill|knowledge.*transfer|teacher|student", "Knowledge Distillation"),
+    (r"routing|head.*select|layer.*select|adaptive.*select|dynamic.*select", "Routing / Selection"),
+    (r"hierarch|pyramid|multi.level|coarse.fine|progressive", "Hierarchical"),
+    (r"retriev|rag|lookup|index.*kv|kv.*index|search.*cache", "Retrieval-Augmented"),
+    (r"prefix|prompt.*cache|kv.*shar|shar.*kv|cross.*layer|layer.*shar", "KV Sharing / Prefix"),
+    (r"compress|prune|pruning|low.rank|svd|factorize", "Compression / Pruning"),
+    (r"merge|merging|token.*merg|merg.*token|pool|pooling", "Token Merging / Pooling"),
+]
+
+
+@runs_app.command("method-patterns")
+def runs_method_patterns(
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    min_count: Annotated[int, typer.Option("--min-count", help="Minimum methods to show category")] = 1,
+):
+    """Categorize methods by ML approach type and show survival rates.
+
+    \b
+    Reads crystallized-methods.md from all runs, classifies each method by
+    keyword patterns (quantization, sparse attention, speculation, etc.) and
+    reports survival rates per methodology category.
+
+    \b
+    Examples:
+      evoscientist runs method-patterns          # all categories
+      evoscientist runs method-patterns --min-count 3  # only frequent categories
+    """
+    import math
+
+    _FMT_A = re.compile(r"###\s+(✅|🔄|❌)\s+(?:METHOD|SKETCH)\s+\d+:\s+(.+)")
+    _FMT_B = re.compile(r"###\s+Idea\s+\d+:\s+(.+)")
+    _FMT_C = re.compile(r"###\s+M\d+:\s+(.+)")
+    _STATUS_SURVIVED = re.compile(r"\*\*Status:\*\*\s*(✅|🔄)\s*\*\*SURVIVED\*\*|\bSurvive:\s*✅|\bSURVIVED\b", re.IGNORECASE)
+    _STATUS_KILLED = re.compile(r"\*\*Status:\*\*\s*❌\s*\*\*KILLED\*\*|\bKill:\s*✅|\bKILL(?:ED)?\b", re.IGNORECASE)
+    _EXEC_ROW = re.compile(r"\*\*KILLED\*\*[^|]*\|[^|]*\|([^|]+)\|")
+    _DESC_STOP = re.compile(r"^###\s+|^---")
+
+    def _extract_all_methods(path: Path) -> list[tuple[str, str, bool]]:
+        """Return (name, description, survived) for every method in the file."""
+        try:
+            text = path.read_text(errors="replace")
+        except OSError:
+            return []
+
+        killed_m_nums: set[str] = set()
+        for row_match in _EXEC_ROW.finditer(text):
+            for m_match in re.finditer(r"\bM(\d+)\b", row_match.group(1)):
+                killed_m_nums.add(m_match.group(1))
+
+        results: list[tuple[str, str, bool]] = []
+        lines = text.splitlines()
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            status_icon: str | None = None
+            raw_name: str | None = None
+
+            ma = _FMT_A.match(line)
+            mb = _FMT_B.match(line) if not ma else None
+            mc = _FMT_C.match(line) if not ma and not mb else None
+
+            if ma:
+                status_icon, raw_name = ma.group(1), ma.group(2).strip()
+            elif mb:
+                raw_name = mb.group(1).strip()
+                k = i + 1
+                while k < len(lines) and not _DESC_STOP.match(lines[k]):
+                    if _STATUS_SURVIVED.search(lines[k]):
+                        status_icon = "✅"
+                        break
+                    if _STATUS_KILLED.search(lines[k]):
+                        status_icon = "❌"
+                        break
+                    k += 1
+                if status_icon is None:
+                    status_icon = "✅"
+            elif mc:
+                raw_name = mc.group(1).strip()
+                m_num_m = re.match(r"M(\d+):", line.lstrip("#").strip())
+                m_num = m_num_m.group(1) if m_num_m else None
+                if m_num and m_num in killed_m_nums:
+                    status_icon = "❌"
+                else:
+                    k = i + 1
+                    while k < len(lines) and not _DESC_STOP.match(lines[k]):
+                        body = lines[k]
+                        if re.search(r"Survive:\s*✅|Classification.*✅\s*METHOD", body):
+                            status_icon = "✅"
+                            break
+                        if re.search(r"Kill:\s*✅|Classification.*❌\s*(?:KILL|REPLICATION|CHARACTERIZATION)", body):
+                            status_icon = "❌"
+                            break
+                        k += 1
+                    if status_icon is None:
+                        status_icon = "✅"
+
+            if raw_name is not None:
+                survived = status_icon in ("✅", "🔄")
+                desc_lines = []
+                j = i + 1
+                while j < len(lines) and not _DESC_STOP.match(lines[j]):
+                    desc_lines.append(lines[j])
+                    j += 1
+                desc = " ".join(desc_lines).strip()
+                results.append((raw_name, f"{raw_name} {desc}", survived))
+                i = j
+            else:
+                i += 1
+        return results
+
+    runs_root = _get_runs_dir(workdir)
+    if not runs_root.is_dir():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    # Collect all methods across all runs
+    all_methods: list[tuple[str, str, bool]] = []
+    for cm_path in sorted(runs_root.rglob("crystallized-methods.md")):
+        all_methods.extend(_extract_all_methods(cm_path))
+
+    if not all_methods:
+        console.print("[yellow]No crystallized-methods.md files found.[/yellow]")
+        raise typer.Exit(0)
+
+    # Classify each method
+    cat_total: dict[str, int] = {}
+    cat_survived: dict[str, int] = {}
+    uncategorized: list[tuple[str, bool]] = []
+
+    compiled_cats = [(re.compile(pat, re.IGNORECASE), label) for pat, label in _METHOD_CATEGORIES]
+
+    for name, text, survived in all_methods:
+        matched = False
+        for pat, label in compiled_cats:
+            if pat.search(text):
+                cat_total[label] = cat_total.get(label, 0) + 1
+                if survived:
+                    cat_survived[label] = cat_survived.get(label, 0) + 1
+                matched = True
+                break
+        if not matched:
+            uncategorized.append((name, survived))
+
+    # Build sorted rows: by total desc
+    rows = []
+    for label in dict(_METHOD_CATEGORIES).values():
+        total = cat_total.get(label, 0)
+        if total < min_count:
+            continue
+        surv = cat_survived.get(label, 0)
+        killed = total - surv
+        rate = surv / total * 100 if total else 0
+        rows.append((label, total, surv, killed, rate))
+
+    rows.sort(key=lambda r: -r[1])
+
+    # Uncategorized bucket
+    unc_total = len(uncategorized)
+    unc_surv = sum(1 for _, s in uncategorized if s)
+    if unc_total >= min_count:
+        rows.append(("(other)", unc_total, unc_surv, unc_total - unc_surv, unc_surv / unc_total * 100 if unc_total else 0))
+
+    grand_total = sum(r[1] for r in rows)
+    grand_surv = sum(r[2] for r in rows)
+
+    console.print(f"\n[bold]Method Patterns[/bold] — {grand_total} methods across {sum(1 for _ in runs_root.rglob('crystallized-methods.md'))} runs\n")
+
+    tbl = Table(show_header=True, header_style="bold", box=None, padding=(0, 1))
+    tbl.add_column("Category", min_width=28)
+    tbl.add_column("Total", justify="right", width=6)
+    tbl.add_column("Surv", justify="right", width=5)
+    tbl.add_column("Kill", justify="right", width=5)
+    tbl.add_column("Surv%", justify="right", width=6)
+    tbl.add_column("Bar", min_width=20)
+
+    for label, total, surv, killed, rate in rows:
+        bar_filled = round(rate / 100 * 20)
+        bar = "[green]" + "█" * bar_filled + "[/green]" + "[dim]" + "░" * (20 - bar_filled) + "[/dim]"
+        rate_str = f"{rate:.0f}%"
+        if rate >= 70:
+            rate_str = f"[green]{rate_str}[/green]"
+        elif rate <= 30:
+            rate_str = f"[red]{rate_str}[/red]"
+        tbl.add_row(label, str(total), str(surv), str(killed), rate_str, bar)
+
+    tbl.add_section()
+    total_rate = grand_surv / grand_total * 100 if grand_total else 0
+    tbl.add_row("[bold]TOTAL[/bold]", str(grand_total), str(grand_surv), str(grand_total - grand_surv), f"[bold]{total_rate:.0f}%[/bold]", "")
+    console.print(tbl)
+
+    console.print(f"\n[dim]Surv% = survived critic kill rounds (does not include expert panel PASS rate)[/dim]")
 
 
 # =============================================================================
