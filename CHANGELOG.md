@@ -4,6 +4,22 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V57 — CHANGELOG/RETROSPECTIVE to V56 (2026-04-18)
+
+CHANGELOG updated with V56-V57. RETROSPECTIVE updated to V57.
+
+## V56 — `runs dashboard` Single-Screen Portfolio Overview (2026-04-18)
+
+New `evoscientist runs dashboard` command: combines the four key portfolio
+analytics (mini leaderboard, topic distribution, method category survival,
+next-run suggestion) into a single compact screen. Eliminates the need to
+run 4–5 separate commands for a daily portfolio review.
+
+```bash
+evoscientist runs dashboard          # top 5 runs + full overview
+evoscientist runs dashboard --top 3  # shorter leaderboard
+```
+
 ## V55 — CHANGELOG/RETROSPECTIVE to V54 (2026-04-18)
 
 CHANGELOG updated with V54-V55. RETROSPECTIVE updated to V55.
