@@ -1348,6 +1348,36 @@ def runs_check(
             f"({passed}/{len(checks)} total passed)."
         )
 
+    # If re-review is missing, extract REVISE'd method names for actionable guidance
+    panel_file = topic_dir / "expert-panel-review.md"
+    revised_file = topic_dir / "expert-panel-review-revised.md"
+    if panel_file.exists() and not revised_file.exists():
+        panel_txt = panel_file.read_text(errors="replace")
+        _ep = _parse_expert_panel(panel_txt)
+        if _ep.get("revise", 0) > 0:
+            # Extract method names with REVISE verdict
+            _revise_pattern = re.compile(
+                r"###\s+(?:Method\s+\d+:|Idea\s+\d+:|M\d+:)\s*(.+?)[\n].*?(?:Panel Verdict|Overall).*?REVISE",
+                re.IGNORECASE | re.DOTALL,
+            )
+            _methods_revise = _revise_pattern.findall(panel_txt)
+            # Simpler fallback: find lines near REVISE verdict
+            if not _methods_revise:
+                _lines = panel_txt.splitlines()
+                _methods_revise = [
+                    _lines[i - 1].lstrip("#").strip()
+                    for i, l in enumerate(_lines)
+                    if re.search(r"\bREVISE\b", l) and i > 0
+                    and re.match(r"^#{2,4}\s+", _lines[i - 1])
+                ]
+            console.print()
+            console.print("[bold yellow]⚠ COMPLIANCE: Unresolved REVISE verdicts require re-review[/bold yellow]")
+            if _methods_revise:
+                for m in _methods_revise[:5]:
+                    console.print(f"  [yellow]·[/yellow] {m.strip()}")
+            console.print(f"  [dim]Action: rewrite → re-run 4 experts → save to:[/dim]")
+            console.print(f"  [dim]  {topic_dir / 'expert-panel-review-revised.md'}[/dim]")
+
 
 @runs_app.command("report")
 def runs_report(

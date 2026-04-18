@@ -4,6 +4,18 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V126 — CHANGELOG/RETROSPECTIVE to V125 (2026-04-18)
+
+CHANGELOG updated with V125-V126. RETROSPECTIVE updated to V126.
+
+## V125 — `runs check` REVISE compliance guidance block (2026-04-18)
+
+`runs check <run>` (single-run view) now appends a compliance block when
+expert-panel-review.md has REVISE verdicts but expert-panel-review-revised.md
+is missing. The block extracts REVISE'd method names (regex + fallback) and
+shows the exact target file path. Closes the gap between "✗ mandatory check"
+and "what to actually do" — eliminates need to manually search the review file.
+
 ## V124 — CHANGELOG/RETROSPECTIVE to V123 (2026-04-18)
 
 CHANGELOG updated with V123-V124. RETROSPECTIVE updated to V124.

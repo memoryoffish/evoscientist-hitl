@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V124, loop continues)
+**Status:** Active (V126, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -150,6 +150,7 @@ Improvements to the research pipeline's output quality and compliance.
 | `runs reflect` | V117 | Post-run reflection: extracts kill patterns + surviving methods → appends lesson block to memory/ideation-memory.md; closes pre-inject→execute→post-reflect learn loop |
 | `runs prep-note` (V119 upgrade) | V119 | Now reads memory/ideation-memory.md and injects most recent 3 lesson blocks into supervisor-note.md; closes learn loop consumption side — lessons from runs reflect feed back into next run's agent context |
 | Phase 2.5 portfolio saturation constraint | V121 | SKILL.md + prompts.py: questioner must read supervisor-note.md "Method Categories Already Tried" — paradigms with ≥5 portfolio methods capped at 2 new sketches; budget redirected to underexplored paradigms |
+| `runs check` REVISE guidance | V125 | Single-run check appends compliance block when re-review missing: extracts REVISE'd method names + target file path; eliminates gap between "✗ mandatory" and "what to do" |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -222,6 +223,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V120 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V119 |
 | V122 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V121 |
 | V124 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V123 |
+| V126 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V125 |
 
 ---
 
