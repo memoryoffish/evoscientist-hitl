@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V74 — CHANGELOG/RETROSPECTIVE to V73 (2026-04-18)
+
+CHANGELOG updated with V73-V74. RETROSPECTIVE updated to V74.
+
+## V73 — `runs diff` Quality Metrics comparison table (2026-04-18)
+
+`runs diff` now shows a Quality Metrics table alongside the existing Run Metadata table:
+- Expert Panel row: PASS/REVISE/REJECT counts + PASS% with Δ (green/red)
+- Critic avg row: average score + round count with Δ (green/red)
+
+Previously only showed artifact file counts and summary text diff. Now directly answers
+"which run performed better?" without needing separate `runs stats` + `runs critic` invocations.
+
 ## V72 — CHANGELOG/RETROSPECTIVE to V71 (2026-04-18)
 
 CHANGELOG updated with V71-V72. RETROSPECTIVE updated to V72.

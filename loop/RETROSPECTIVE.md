@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V72, loop continues)
+**Status:** Active (V74, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -69,6 +69,7 @@ A full suite of commands to manage the `runs/` directory.
 | `runs cleanup` | V7 | Delete runs older than N days |
 | `runs report` | V11 | Aggregate summaries → `RESULTS.md` |
 | `runs diff` | V13 | Compare two runs (metadata + artifact diff + summary diff) |
+| `runs diff` (V73 upgrade) | V73 | New Quality Metrics table: Expert Panel PASS/REVISE/REJECT + Critic avg with Δ column (green/red); answers "which run is better?" without separate stats invocations |
 | `runs open` | V19 | Open run directory in system file manager |
 | `runs check` | V23-V24 | Pipeline completeness checklist per phase |
 | `runs timeline` | V28-V29 | Phase start times + durations (V28: phase_log; V29: mtime fallback for old runs) |
@@ -167,6 +168,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V68 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V67 |
 | V70 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V69 |
 | V72 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V71 |
+| V74 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V73 |
 
 ---
 

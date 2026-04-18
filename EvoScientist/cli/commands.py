@@ -1401,6 +1401,77 @@ def runs_diff(
     table.add_row("size", _format_size(_run_size(dir_a)), _format_size(_run_size(dir_b)))
     console.print(table)
 
+    # --- Quality metrics comparison ---
+    def _collect_quality(run_dir: Path) -> dict:
+        arts = run_dir / "artifacts"
+        ep = {"pass_": 0, "revise": 0, "reject": 0, "total": 0}
+        critic_scores: list[float] = []
+        critic_files = 0
+        if arts.exists():
+            for ep_file in arts.rglob("expert-panel-review*.md"):
+                parsed = _parse_expert_panel(ep_file.read_text(errors="replace"))
+                ep["pass_"] += parsed.get("pass_", 0)
+                ep["revise"] += parsed.get("revise", 0)
+                ep["reject"] += parsed.get("reject", 0)
+                ep["total"] += parsed.get("total", 0)
+            for cf in sorted(arts.rglob("critic-*.md")):
+                parsed_c = _parse_critic_review(cf.read_text(errors="replace"))
+                s = parsed_c.get("avg_score")
+                if s is not None:
+                    critic_scores.append(float(s))
+                    critic_files += 1
+        return {
+            "ep": ep,
+            "critic_avg": sum(critic_scores) / len(critic_scores) if critic_scores else None,
+            "critic_rounds": critic_files,
+        }
+
+    def _fmt_ep(ep: dict) -> str:
+        if ep["total"] == 0:
+            return "—"
+        pct = int(ep["pass_"] / ep["total"] * 100)
+        return f"{ep['pass_']}P/{ep['revise']}R/{ep['reject']}X  ({pct}% PASS)"
+
+    def _fmt_critic(q: dict) -> str:
+        if q["critic_avg"] is None:
+            return "—"
+        return f"{q['critic_avg']:.1f}/10  ({q['critic_rounds']} rounds)"
+
+    qa = _collect_quality(dir_a)
+    qb = _collect_quality(dir_b)
+
+    qtable = Table(show_header=True, title="Quality Metrics")
+    qtable.add_column("Metric")
+    qtable.add_column(run_a, style="yellow")
+    qtable.add_column(run_b, style="green")
+    qtable.add_column("Δ", style="bold")
+
+    # Expert panel row
+    ep_a_str = _fmt_ep(qa["ep"])
+    ep_b_str = _fmt_ep(qb["ep"])
+    ep_delta = "—"
+    if qa["ep"]["total"] > 0 and qb["ep"]["total"] > 0:
+        pct_a = qa["ep"]["pass_"] / qa["ep"]["total"] * 100
+        pct_b = qb["ep"]["pass_"] / qb["ep"]["total"] * 100
+        delta = pct_b - pct_a
+        sign = "+" if delta >= 0 else ""
+        color = "green" if delta > 0 else ("red" if delta < 0 else "dim")
+        ep_delta = f"[{color}]{sign}{delta:.0f}%[/{color}]"
+    qtable.add_row("Expert Panel", ep_a_str, ep_b_str, ep_delta)
+
+    # Critic score row
+    cr_a_str = _fmt_critic(qa)
+    cr_b_str = _fmt_critic(qb)
+    cr_delta = "—"
+    if qa["critic_avg"] is not None and qb["critic_avg"] is not None:
+        delta = qb["critic_avg"] - qa["critic_avg"]
+        sign = "+" if delta >= 0 else ""
+        color = "green" if delta > 0 else ("red" if delta < 0 else "dim")
+        cr_delta = f"[{color}]{sign}{delta:.1f}[/{color}]"
+    qtable.add_row("Critic avg", cr_a_str, cr_b_str, cr_delta)
+
+    console.print(qtable)
+
     # --- Artifact diff (files added / removed) ---
     set_a = set(arts_a)
     set_b = set(arts_b)
