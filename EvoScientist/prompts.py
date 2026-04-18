@@ -50,6 +50,8 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
       - Method Novelty Check: reads papers via parse_paper_pdf to verify prior art
       - Standard checks: depth, actionability, cross-paper insight
       - Verdict: PASS / REVISE / FAIL / **PIVOT** (direction fundamentally dead → change angle)
+      - **⚠️ REVISE cap:** If an idea receives REVISE in ≥2 consecutive iterations with no
+        score increase: auto-kill it, log to killed-ideas.md `## Critic Kills`. No zombie ideas.
    c. **[Full Mode] pilot validation** for borderline ideas: code-agent writes <50 line
       experiment to test core assumption. Kill with evidence or strengthen with data.
    Loop until **checklist gate** passes or 5 iterations:

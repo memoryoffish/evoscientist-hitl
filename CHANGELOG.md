@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V110 — CHANGELOG/RETROSPECTIVE to V109 (2026-04-18)
+
+CHANGELOG updated with V109-V110. RETROSPECTIVE updated to V110.
+
+## V109 — REVISE cap: auto-kill zombie ideas after 2 stalled REVISE cycles (2026-04-18)
+
+SKILL.md Phase 3 verdict handling: new REVISE cap — if the same idea receives REVISE
+in ≥2 consecutive iterations with no score increase, it is auto-killed and logged to
+killed-ideas.md `## Critic Kills` with note `[REVISE-capped]`. Prevents zombie ideas
+from burning Phase 3 iteration budget indefinitely. prompts.py updated with same rule
+for dual-layer enforcement. Each zombie idea killed early saves ~1 full iteration
+(10-20 min) of Phase 3 time.
+
 ## V108 — CHANGELOG/RETROSPECTIVE to V107 (2026-04-18)
 
 CHANGELOG updated with V107-V108. RETROSPECTIVE updated to V108.

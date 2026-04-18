@@ -631,6 +631,11 @@ for iteration in 1..5:
     3. Verdict handling:
        - **PASS** (checklist gate — see below): break → go to Phase 3.5
        - **REVISE**: research-agent must address ALL items in "dig_deeper"
+         **⚠️ REVISE cap (NEW — prevents zombie ideas):** Track REVISE count per idea.
+         If the same idea has received REVISE verdict in ≥ 2 consecutive iterations
+         WITHOUT a score increase: auto-kill the idea. Log it to killed-ideas.md under
+         `## Critic Kills (Phase 3)` with note `[REVISE-capped — no score improvement
+         after 2 REVISE cycles]`. Do NOT continue to loop a stalled idea.
        - **FAIL**: research-agent must redo entire section
        - **PIVOT**: research direction is fundamentally unable to produce methods.
          Orchestrator must change angle — different paper set, different research question,
