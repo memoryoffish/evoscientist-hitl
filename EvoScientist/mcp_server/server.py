@@ -476,6 +476,131 @@ def cancel_supervisor_request(request_id: str) -> dict[str, Any]:
 
 
 # =============================================================================
+# HTTP bridge for cross-process supervisor-mcp (V148)
+# =============================================================================
+# Plain REST endpoints so MCPSupervisorChatModel running in a SEPARATE process
+# (e.g. the evoscientist pipeline subprocess) can push requests and poll for
+# answers without speaking the MCP protocol itself. The MCP tools above still
+# drive the same queue, so Claude Code's view is identical to in-process mode.
+
+try:
+    from starlette.requests import Request
+    from starlette.responses import JSONResponse
+
+    @mcp.custom_route("/queue/push", methods=["POST"])
+    async def _bridge_push(request: "Request") -> "JSONResponse":
+        """Accept a supervisor-mcp request from a pipeline subprocess.
+
+        Body JSON: {agent_name, messages, model_hint?, metadata?, timeout_sec?}
+        Returns immediately with {request_id}. The caller then polls /queue/poll.
+        Actual blocking wait happens in the caller; the server keeps request
+        state in the in-process queue where the MCP tools can see it.
+        """
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"error": "invalid JSON"}, status_code=400)
+
+        agent_name = body.get("agent_name", "unknown")
+        messages = body.get("messages", [])
+        model_hint = body.get("model_hint", "claude")
+        metadata = body.get("metadata") or {}
+
+        # Enqueue WITHOUT blocking — register state and return request_id.
+        import threading
+        import time
+        import uuid
+
+        rid = str(uuid.uuid4())[:12]
+        req = {
+            "request_id": rid,
+            "agent_name": agent_name,
+            "messages": messages,
+            "model_hint": model_hint,
+            "created_at": time.time(),
+            "metadata": metadata,
+        }
+        event = threading.Event()
+        with _sq._state_lock:
+            _sq._pending[rid] = req
+            _sq._events[rid] = event
+        _sq._persist_pending()
+        return JSONResponse({"request_id": rid})
+
+    @mcp.custom_route("/queue/poll", methods=["GET"])
+    async def _bridge_poll(request: "Request") -> "JSONResponse":
+        """Poll for the answer to a previously-pushed request.
+
+        Query: ?request_id=abc123&wait_ms=1000
+        Returns:
+            - 200 {content, model, metadata, answered_at} when answered
+            - 202 {status: "pending", age_s} when still waiting
+            - 404 {error} when request_id unknown (either never existed or
+              already consumed)
+        """
+        rid = request.query_params.get("request_id", "")
+        if not rid:
+            return JSONResponse({"error": "request_id required"}, status_code=400)
+
+        try:
+            wait_ms = int(request.query_params.get("wait_ms", "0"))
+        except ValueError:
+            wait_ms = 0
+
+        import asyncio
+        import time
+
+        with _sq._state_lock:
+            event = _sq._events.get(rid)
+            is_pending = rid in _sq._pending
+            already_answered = rid in _sq._responses
+
+        if not is_pending and not already_answered:
+            return JSONResponse(
+                {"error": f"request_id {rid} not found"}, status_code=404
+            )
+
+        # If still pending, wait up to wait_ms for an answer
+        if is_pending and event is not None and wait_ms > 0:
+            # Translate threading.Event.wait to asyncio-friendly
+            await asyncio.to_thread(event.wait, wait_ms / 1000.0)
+
+        with _sq._state_lock:
+            if rid in _sq._responses:
+                resp = _sq._responses.pop(rid)
+                _sq._events.pop(rid, None)
+                _sq._persist_pending_unlocked() if hasattr(
+                    _sq, "_persist_pending_unlocked"
+                ) else None
+                return JSONResponse(resp)
+            # still pending
+            if rid in _sq._pending:
+                age_s = int(time.time() - _sq._pending[rid]["created_at"])
+                return JSONResponse(
+                    {"status": "pending", "age_s": age_s, "request_id": rid},
+                    status_code=202,
+                )
+
+        return JSONResponse({"error": "unknown state"}, status_code=500)
+
+    @mcp.custom_route("/queue/health", methods=["GET"])
+    async def _bridge_health(request: "Request") -> "JSONResponse":
+        with _sq._state_lock:
+            pending_count = len(_sq._pending)
+            pending_responses = len(_sq._responses)
+        return JSONResponse(
+            {
+                "ok": True,
+                "pending_requests": pending_count,
+                "pending_responses": pending_responses,
+            }
+        )
+
+except ImportError:  # starlette not installed — skip bridge
+    pass
+
+
+# =============================================================================
 # Server entrypoint
 # =============================================================================
 

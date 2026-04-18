@@ -86,8 +86,6 @@ class MCPSupervisorChatModel(BaseChatModel):
         run_manager: CallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
-        from ..mcp_server import supervisor_queue as _sq
-
         payload = _messages_to_payload(messages)
         request_id_hint = str(uuid.uuid4())[:8]
         metadata = dict(self.metadata_)
@@ -100,17 +98,30 @@ class MCPSupervisorChatModel(BaseChatModel):
             len(payload),
         )
 
+        # V148: HTTP bridge when URL env var is set; else in-process queue
+        url = os.environ.get("EVOSCIENTIST_SUPERVISOR_MCP_URL", "").rstrip("/")
         try:
-            response = _sq.push_request(
-                agent_name=self.agent_name,
-                messages=payload,
-                model_hint=self.model_hint,
-                metadata=metadata,
-                timeout_sec=self.timeout_sec,
-            )
+            if url:
+                response = _http_push_and_wait(
+                    url=url,
+                    agent_name=self.agent_name,
+                    messages=payload,
+                    model_hint=self.model_hint,
+                    metadata=metadata,
+                    timeout_sec=self.timeout_sec,
+                )
+            else:
+                from ..mcp_server import supervisor_queue as _sq
+
+                response = _sq.push_request(
+                    agent_name=self.agent_name,
+                    messages=payload,
+                    model_hint=self.model_hint,
+                    metadata=metadata,
+                    timeout_sec=self.timeout_sec,
+                )
         except TimeoutError as exc:
             logger.error("MCPSupervisorChatModel timeout: %s", exc)
-            # Fall back to a warning message so the agent can at least continue
             return ChatResult(
                 generations=[
                     ChatGeneration(
@@ -141,19 +152,34 @@ class MCPSupervisorChatModel(BaseChatModel):
         run_manager: AsyncCallbackManagerForLLMRun | None = None,
         **kwargs: Any,
     ) -> ChatResult:
-        from ..mcp_server import supervisor_queue as _sq
+        import asyncio
 
         payload = _messages_to_payload(messages)
         metadata = dict(self.metadata_)
         metadata.setdefault("stop", stop)
+
+        url = os.environ.get("EVOSCIENTIST_SUPERVISOR_MCP_URL", "").rstrip("/")
         try:
-            response = await _sq.apush_request(
-                agent_name=self.agent_name,
-                messages=payload,
-                model_hint=self.model_hint,
-                metadata=metadata,
-                timeout_sec=self.timeout_sec,
-            )
+            if url:
+                response = await asyncio.to_thread(
+                    _http_push_and_wait,
+                    url,
+                    self.agent_name,
+                    payload,
+                    self.model_hint,
+                    metadata,
+                    self.timeout_sec,
+                )
+            else:
+                from ..mcp_server import supervisor_queue as _sq
+
+                response = await _sq.apush_request(
+                    agent_name=self.agent_name,
+                    messages=payload,
+                    model_hint=self.model_hint,
+                    metadata=metadata,
+                    timeout_sec=self.timeout_sec,
+                )
         except TimeoutError:
             return ChatResult(
                 generations=[
@@ -177,6 +203,63 @@ class MCPSupervisorChatModel(BaseChatModel):
             },
         )
         return ChatResult(generations=[ChatGeneration(message=ai_message)])
+
+
+def _http_push_and_wait(
+    url: str,
+    agent_name: str,
+    messages: list[dict[str, Any]],
+    model_hint: str,
+    metadata: dict[str, Any],
+    timeout_sec: float,
+    poll_interval_ms: int = 5000,
+) -> dict[str, Any]:
+    """Bridge for MCPSupervisorChatModel when the MCP server is a separate process.
+
+    Sends the request to <url>/queue/push, then long-polls /queue/poll until an
+    answer arrives or timeout_sec elapses.
+    """
+    import time
+
+    import httpx
+
+    base = url.rstrip("/")
+    with httpx.Client(timeout=max(30.0, poll_interval_ms / 1000.0 + 5)) as client:
+        push = client.post(
+            f"{base}/queue/push",
+            json={
+                "agent_name": agent_name,
+                "messages": messages,
+                "model_hint": model_hint,
+                "metadata": metadata,
+            },
+        )
+        push.raise_for_status()
+        rid = push.json()["request_id"]
+
+        deadline = time.monotonic() + timeout_sec
+        while time.monotonic() < deadline:
+            remaining = deadline - time.monotonic()
+            # Cap server wait so we can also honour the overall deadline
+            wait_ms = min(poll_interval_ms, int(remaining * 1000))
+            r = client.get(
+                f"{base}/queue/poll",
+                params={"request_id": rid, "wait_ms": wait_ms},
+            )
+            if r.status_code == 200:
+                return r.json()
+            if r.status_code == 202:
+                continue  # still pending, loop
+            if r.status_code == 404:
+                raise RuntimeError(
+                    f"Supervisor MCP bridge lost request {rid}: {r.text}"
+                )
+            r.raise_for_status()
+
+        raise TimeoutError(
+            f"Supervisor MCP bridge timed out waiting for request {rid} "
+            f"({timeout_sec:.0f}s)"
+        )
 
 
 def build_supervisor_mcp_chat_model(

@@ -665,3 +665,78 @@ uv run python -m EvoScientist -m run -n <name> --auto-approve --ui cli -p "$(cat
 evoscientist runs grade <name>
 evoscientist runs stats <name>     # 查看 crystallizer kill rate
 ```
+
+---
+
+## 13. MCP Server — 让 Claude Code 驱动或扮演 pipeline
+
+V146-V148 提供的 MCP 接口，注册到 Claude Code（或任意 MCP 客户端）后：
+- **驱动**：Claude Code 直接调 `launch_run(run_name, prompt)` 启动 pipeline，调 `list_runs` / `inject_research_note` 全程监督
+- **扮演**：`.env` 里某个 agent `PROVIDER=supervisor-mcp`，pipeline 每次调它的 LLM 就把请求推给 Claude Code，Claude Code 的回答就是那个 agent 的输出
+
+### 13.1 启动 MCP server
+
+```bash
+# 一次性
+./scripts/evoscientist-mcp-server.sh
+
+# macOS launchctl 常驻
+sed "s|__PROJECT_ROOT__|$(pwd)|g" scripts/com.evoscientist.mcp-server.plist \
+  > ~/Library/LaunchAgents/com.evoscientist.mcp-server.plist
+launchctl load ~/Library/LaunchAgents/com.evoscientist.mcp-server.plist
+```
+
+默认 `http://127.0.0.1:8765`，环境变量覆盖 `EVOSCIENTIST_MCP_HOST` / `EVOSCIENTIST_MCP_PORT`。
+
+### 13.2 注册到 Claude Code
+
+```bash
+claude mcp add --transport http evoscientist-hitl http://127.0.0.1:8765/mcp
+```
+
+### 13.3 驱动模式 — Claude Code 从外部操作 pipeline
+
+在 Claude Code 会话里：
+> "Use evoscientist-hitl MCP to launch a research run on 'speculative decoding efficiency 2024-2026'. Monitor it and inject CRITICAL guidance if Phase 2.5 sketches look duplicated with our portfolio."
+
+Claude Code 依次调 `launch_run` → `list_runs` → `get_run_status` → `inject_research_note(urgency='critical')` → `reflect_run` → `promote_method`。
+
+### 13.4 扮演模式 — Claude Code 成为 pipeline 的某个 agent
+
+```bash
+# .env
+EVOSCIENTIST_AGENT_EXPERT_D_MODEL=claude
+EVOSCIENTIST_AGENT_EXPERT_D_PROVIDER=supervisor-mcp
+
+# 若 pipeline 与 MCP server 不在同进程，加这条：
+EVOSCIENTIST_SUPERVISOR_MCP_URL=http://127.0.0.1:8765
+```
+
+跑 `evoscientist -m run -n ... -p "..."`，每次 Expert D 要评方法，请求会 queue 到 MCP server。Claude Code 对话里调 `pending_supervisor_requests` → `get_supervisor_request(id)` 看上下文 → 思考 → `answer_supervisor_request(id, ...)` 写答案。pipeline 立即 unblock，Expert D 的输出就是 Claude Code 的回答。
+
+多 agent 可同时走这条路——比如把 `QUESTIONER` 和 `EXPERT_D` 都设 `supervisor-mcp`，Phase 2.5 sketch 和 Phase 3.5 prior-art 评审都由 Claude Code 完成。
+
+### 13.5 超时 fallback
+
+```
+EVOSCIENTIST_SUPERVISOR_MCP_TIMEOUT=600   # 默认 10 分钟
+```
+
+若 supervisor 10 分钟没答，agent 收到 `[MCP supervisor timeout — proceeding with empty output]`，pipeline 继续跑（避免卡死）。
+
+### 13.6 所有 MCP 工具速查
+
+| 类别 | 工具 | 用途 |
+|------|------|------|
+| 只读 | `list_runs(limit)` | 所有 run + stuck/urgent 状态 |
+| 只读 | `get_run_status(run_name)` | 单 run 详情 |
+| 只读 | `read_run_artifact(run_name, filename)` | 读 artifact |
+| 只读 | `get_run_log_tail(run_name, lines)` | log tail |
+| 干预 | `inject_research_note(run_name, note, urgency)` | 注入 guidance |
+| 生命周期 | `launch_run(run_name, prompt, auto_approve, background)` | 启动 pipeline |
+| 生命周期 | `reflect_run(run_name, write_memory)` | 提取教训 |
+| 生命周期 | `promote_method(run_name, method_num)` | 晋升方法 |
+| 扮演 | `pending_supervisor_requests()` | 列待办 |
+| 扮演 | `get_supervisor_request(id)` | 读完整 messages |
+| 扮演 | `answer_supervisor_request(id, content)` | 写答案 |
+| 扮演 | `cancel_supervisor_request(id)` | 取消（返空给 agent）|
