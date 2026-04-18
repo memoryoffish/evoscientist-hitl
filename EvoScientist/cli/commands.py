@@ -4426,6 +4426,14 @@ def runs_funnel(
         console.print(f"  [dim]Prior Art pre-filter (V89): [{target_color}]{pa_k}/{total_sketches} = {pa_rate:.0f}%[/{target_color}]  (target ≥30%)[/dim]")
     elif total_sketches > 0:
         console.print(f"  [dim]Prior Art pre-filter: no DROP annotations found (V89 data requires a new run)[/dim]")
+
+    # V113: Funnel health warnings
+    if total_sketches > 0 and total_sketches < 10:
+        console.print(f"  [yellow]⚠ Only {total_sketches} sketches — target is 15-20 (V85). Too few to reach ≥30% kill rate with meaningful survivors.[/yellow]")
+    if phase3_in > 8:
+        console.print(f"  [yellow]⚠ Phase 3 entry = {phase3_in} ideas (> 8 cap). V95 Phase 3 GATE may not have been applied.[/yellow]")
+    if total_sketches >= 10 and pa_k == 0 and total_sketches > 5:
+        console.print(f"  [dim]Tip: Run V89 Prior Art Vicinity check to filter duplicates before Phase 3.[/dim]")
     console.print()
 
 

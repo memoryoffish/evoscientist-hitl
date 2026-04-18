@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V112, loop continues)
+**Status:** Active (V114, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -144,6 +144,7 @@ Improvements to the research pipeline's output quality and compliance.
 | V107 | SKILL.md + prompts.py: Prior Art Vicinity check expanded 2→3 searches; 3rd query = semantic alias/synonym of the mechanism; false-negative mitigation: check method sections, not just titles |
 | V109 | SKILL.md + prompts.py: REVISE cap — same idea REVISE'd ≥2 consecutive iterations with no score increase → auto-kill (zombie idea prevention); saves ~1 full iteration per zombie |
 | `runs brief` | V111 | Quick one-screen run summary: PASS%/Critic/Kill%/Final-PASS stats + top 5 surviving methods + summary-plain.md excerpt; defaults to most recent run |
+| `runs funnel` (V113 upgrade) | V113 | Health warnings at funnel bottom: ⚠ if sketches <10 (V85 target 15-20), ⚠ if Phase 3 entry >8 (V95 GATE), Tip if no PA drops (V89 check); per-run immediate diagnostics |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -210,6 +211,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V108 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V107 |
 | V110 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V109 |
 | V112 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V111 |
+| V114 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V113 |
 
 ---
 

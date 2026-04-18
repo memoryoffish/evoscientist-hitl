@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V114 — CHANGELOG/RETROSPECTIVE to V113 (2026-04-18)
+
+CHANGELOG updated with V113-V114. RETROSPECTIVE updated to V114.
+
+## V113 — runs funnel: health warnings for sketch count and Phase 3 entry cap (2026-04-18)
+
+`runs funnel` single-run output: three new conditional warnings at the bottom.
+⚠ (yellow) if sketches < 10 (below V85 target of 15-20, too few for ≥30% kill rate).
+⚠ (yellow) if Phase 3 entry > 8 (V95 GATE may not have been applied).
+Tip (dim) if PA drops = 0 and sketches > 5 (V89 Prior Art Vicinity check not recorded).
+Upgrades `runs funnel` from pure data display to diagnostics tool. Complements
+`runs suggest` Pipeline Health (portfolio-level) with per-run immediate warnings.
+
 ## V112 — CHANGELOG/RETROSPECTIVE to V111 (2026-04-18)
 
 CHANGELOG updated with V111-V112. RETROSPECTIVE updated to V112.
