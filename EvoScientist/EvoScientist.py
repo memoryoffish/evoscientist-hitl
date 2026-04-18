@@ -184,7 +184,12 @@ def _build_base_kwargs(base_backend, base_middleware):
         arxiv_search,
         compare_papers,
         extract_paper_figures,
+        get_run_log_tail,
+        get_run_status,
+        inject_research_note,
+        list_runs,
         parse_paper_pdf,
+        read_run_artifact,
         report_phase,
         semantic_scholar_author,
         semantic_scholar_citations,
@@ -207,6 +212,12 @@ def _build_base_kwargs(base_backend, base_middleware):
         "analyze_paper_figures": analyze_paper_figures,
         "extract_paper_figures": extract_paper_figures,
         "compare_papers": compare_papers,
+        # Run inspector tools — used by supervisor-agent for HITL visibility
+        "list_runs": list_runs,
+        "get_run_status": get_run_status,
+        "read_run_artifact": read_run_artifact,
+        "inject_research_note": inject_research_note,
+        "get_run_log_tail": get_run_log_tail,
     }
     if os.environ.get("TAVILY_API_KEY"):
         tool_registry["tavily_search"] = tavily_search
@@ -242,7 +253,12 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
         arxiv_search,
         compare_papers,
         extract_paper_figures,
+        get_run_log_tail,
+        get_run_status,
+        inject_research_note,
+        list_runs,
         parse_paper_pdf,
+        read_run_artifact,
         report_phase,
         semantic_scholar_author,
         semantic_scholar_citations,
@@ -267,6 +283,11 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
         "analyze_paper_figures": analyze_paper_figures,
         "extract_paper_figures": extract_paper_figures,
         "compare_papers": compare_papers,
+        "list_runs": list_runs,
+        "get_run_status": get_run_status,
+        "read_run_artifact": read_run_artifact,
+        "inject_research_note": inject_research_note,
+        "get_run_log_tail": get_run_log_tail,
     }
     if os.environ.get("TAVILY_API_KEY"):
         tool_registry["tavily_search"] = tavily_search
