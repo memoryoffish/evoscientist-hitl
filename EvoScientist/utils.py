@@ -186,6 +186,11 @@ def _resolve_model_for_agent(
                 extra["api_key"] = env_overrides["api_key"]
             if env_overrides.get("base_url"):
                 extra["base_url"] = env_overrides["base_url"]
+            # V149: forward agent_name so supervisor-mcp provider tags the queue
+            # with the correct agent (e.g. "questioner-agent" instead of the
+            # generic "supervisor-agent" fallback).
+            if env_overrides.get("provider") == "supervisor-mcp":
+                extra["agent_name"] = agent_name
             model_cache[cache_key] = get_chat_model(
                 model=env_overrides["model"],
                 provider=env_overrides.get("provider") or None,

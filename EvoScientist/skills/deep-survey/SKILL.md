@@ -467,7 +467,22 @@ deep layer 的必要锚点？消融：只保留句子边界 token 在 deep layer
    be killed immediately. Think of the gap map as a "no-fly zone" overlay:
    any sketch that duplicates a ✅ cell is wasted effort.
 
-3. **Send to questioner-agent** — for each observation, questioner generates:
+3. **Send to questioner-agent** — *MANDATORY SUBAGENT CALL*, not inline work.
+   Use the `Task` tool:
+   ```
+   Task(
+     subagent_type="questioner-agent",
+     description="Phase 2.5 sketching for {topic}",
+     prompt="<full context: observations + gap-map + PA-vicinity output>"
+   )
+   ```
+   Do NOT write `questions.md` yourself — the questioner-agent has its own
+   model (possibly overridden via `EVOSCIENTIST_AGENT_QUESTIONER_*` env vars
+   including `supervisor-mcp` routing to a human supervisor / Claude Code).
+   Bypassing the subagent call means the main agent's model is used, which
+   defeats the whole point of per-agent model configuration.
+
+   For each observation, questioner generates:
    - 3+ probing questions (each with hypothesis + experiment design)
    - At least 2 questions that lead to method sketches (from DIFFERENT angles —
      e.g., one signal-based method and one architecture-based method, not two
