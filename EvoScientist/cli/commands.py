@@ -691,12 +691,16 @@ def status(
             def _has(glob: str) -> bool:
                 return any(True for _ in td.glob(glob))
 
+            ki_path_s = td / "killed-ideas.md"
+            ki_text_s = ki_path_s.read_text(errors="replace") if ki_path_s.exists() else ""
             _checks = [
                 ("landscape.md",                   True,       (td / "landscape.md").exists()),
                 ("deep-analysis.md",               True,       (td / "deep-analysis.md").exists()),
                 ("questions.md",                   True,       (td / "questions.md").exists()),
                 ("crystallized-methods.md",        True,       (td / "crystallized-methods.md").exists()),
-                ("killed-ideas.md",                True,       (td / "killed-ideas.md").exists()),
+                ("killed-ideas.md",                True,       ki_path_s.exists()),
+                ("killed-ideas.md §PA-drops",      False,      bool(re.search(r"^## Prior Art Vicinity", ki_text_s, re.MULTILINE))),
+                ("killed-ideas.md §pre-triage",    False,      bool(re.search(r"^## Pre-Triage", ki_text_s, re.MULTILINE))),
                 ("critic-reviews/",                True,       _has("critic-reviews/critic-*.md")),
                 ("expert-panel-review.md",         True,       (td / "expert-panel-review.md").exists()),
                 ("expert-panel-review-revised.md", has_revise, (td / "expert-panel-review-revised.md").exists()),
@@ -1187,6 +1191,12 @@ def runs_check(
             text = panel_file.read_text(encoding="utf-8", errors="replace")
             has_revise = bool(_re.search(r"\*\*Overall:\*\*\s+REVISE|Panel Verdict:.*REVISE", text))
 
+        # Content-level killed-ideas.md section checks (V105)
+        ki_path = topic_dir / "killed-ideas.md"
+        ki_text = ki_path.read_text(errors="replace") if ki_path.exists() else ""
+        ki_has_pa_section = bool(_re.search(r"^## Prior Art Vicinity", ki_text, _re.MULTILINE))
+        ki_has_pretriage_section = bool(_re.search(r"^## Pre-Triage", ki_text, _re.MULTILINE))
+
         return [
             ("landscape.md",                    True,       (topic_dir / "landscape.md").exists()),
             ("trend scout",                     False,      has_any("landscape*.md")),
@@ -1196,7 +1206,9 @@ def runs_check(
             ("crystallized-methods.md",         True,       (topic_dir / "crystallized-methods.md").exists()),
             ("critic-reviews/",                 True,       has_any("critic-reviews/critic-*.md")),
             ("iterations/",                     False,      has_any("iterations/iteration-*.md")),
-            ("killed-ideas.md",                 True,       (topic_dir / "killed-ideas.md").exists()),
+            ("killed-ideas.md",                 True,       ki_path.exists()),
+            ("killed-ideas.md §PA-drops",       False,      ki_has_pa_section),
+            ("killed-ideas.md §pre-triage",     False,      ki_has_pretriage_section),
             ("expert-panel-review.md",          True,       (topic_dir / "expert-panel-review.md").exists()),
             ("expert-panel-review-revised.md",  has_revise, (topic_dir / "expert-panel-review-revised.md").exists()),
             ("summary.md",                      True,       (topic_dir / "summary.md").exists()),

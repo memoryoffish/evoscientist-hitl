@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V106 — CHANGELOG/RETROSPECTIVE to V105 (2026-04-18)
+
+CHANGELOG updated with V105-V106. RETROSPECTIVE updated to V106.
+
+## V105 — killed-ideas.md content validation in runs check + status (2026-04-18)
+
+`runs check` and `status` command: two new optional checks for killed-ideas.md content —
+`§PA-drops` (verifies `## Prior Art Vicinity Drops` section exists, per V93 requirement)
+and `§pre-triage` (verifies `## Pre-Triage Kills` section exists). Optional (not
+mandatory-fail) so old runs from before V93 don't fail, but the warnings are visible in
+per-run detailed output. Complements `runs suggest` Pipeline Health (portfolio-level
+aggregate warnings) with per-run content-level diagnosis.
+
 ## V104 — CHANGELOG/RETROSPECTIVE to V103 (2026-04-18)
 
 CHANGELOG updated with V103-V104. RETROSPECTIVE updated to V104.
