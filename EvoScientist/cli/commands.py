@@ -934,7 +934,8 @@ def runs_callback(ctx: typer.Context):
       similar   Cross-run method deduplication via TF-IDF similarity
       search    Full-text search across run artifacts
       export    Export run metadata and analytics to JSON
-      topics    Group runs by research area with per-topic statistics
+      topics       Group runs by research area with per-topic statistics
+      leaderboard  Rank runs by quality metrics (critic score, PASS rate)
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2719,6 +2720,134 @@ def runs_topics(
     console.print(tbl)
     total_runs = sum(len(v) for v in topic_runs.values())
     console.print(f"\n[dim]{len(topic_runs)} topic(s), {total_runs} run(s) total.[/dim]")
+
+
+@runs_app.command("leaderboard")
+def runs_leaderboard(
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+    top: Annotated[int, typer.Option("--top", "-n", help="Max runs to show")] = 20,
+    sort_by: Annotated[str, typer.Option("--sort", "-s", help="Sort key: score | pass | critic | artifacts")] = "score",
+):
+    """Rank runs by quality metrics (critic score, PASS rate, artifact count).
+
+    \b
+    Composite score = 0.5 × avg_critic + 3 × PASS_count − 0.5 × REJECT_count
+    Runs without critic data rank by artifact completeness only.
+
+    \b
+    Examples:
+      evoscientist runs leaderboard           # top 20 by composite score
+      evoscientist runs leaderboard --top 10  # top 10
+      evoscientist runs leaderboard --sort critic   # sort by critic score
+      evoscientist runs leaderboard --sort pass     # sort by PASS count
+    """
+    _SORT_KEYS = {"score", "pass", "critic", "artifacts"}
+    if sort_by not in _SORT_KEYS:
+        console.print(f"[red]Unknown sort key '{sort_by}'. Use:[/red] {', '.join(sorted(_SORT_KEYS))}")
+        raise typer.Exit(1)
+
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print("[yellow]No runs/ directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    rows: list[tuple[float, str, float, int, int, int, int, float]] = []
+    # (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct)
+
+    for run_dir in sorted(d for d in runs_dir.iterdir() if d.is_dir()):
+        arts = run_dir / "artifacts"
+        if not arts.exists():
+            continue
+        artifact_count = len(list(arts.rglob("*.md")))
+        if artifact_count == 0:
+            continue
+
+        n_pass = n_revise = n_reject = 0
+        critic_avg = 0.0
+        has_panel = False
+        has_critic = False
+
+        # expert panel
+        panel_files = list(arts.rglob("expert-panel-review.md"))
+        if panel_files:
+            try:
+                vd = _parse_expert_panel(panel_files[0].read_text(errors="replace"))
+                n_pass = vd["pass_"]
+                n_revise = vd["revise"]
+                n_reject = vd["reject"]
+                has_panel = vd["total"] > 0
+            except Exception:
+                pass
+
+        # critic avg
+        critic_files = sorted(arts.rglob("critic-*.md"))
+        if critic_files:
+            scores: list[float] = []
+            for cf in critic_files:
+                try:
+                    parsed = _parse_critic_review(cf.read_text(errors="replace"))
+                    v = parsed.get("avg_score")
+                    if v:
+                        scores.append(float(v))
+                except Exception:
+                    pass
+            if scores:
+                critic_avg = sum(scores) / len(scores)
+                has_critic = True
+
+        # composite score
+        score = critic_avg * 0.5 + n_pass * 3.0 - n_reject * 0.5
+        # bonus for artifact completeness (normalized 0-1, capped at 20 files)
+        score += min(artifact_count / 20.0, 1.0)
+
+        pass_pct = (n_pass * 100.0 / (n_pass + n_revise + n_reject)) if (n_pass + n_revise + n_reject) > 0 else 0.0
+        rows.append((score, run_dir.name, critic_avg, n_pass, n_revise, n_reject, artifact_count, pass_pct))
+
+    if not rows:
+        console.print("[yellow]No runs with artifacts found.[/yellow]")
+        raise typer.Exit(0)
+
+    # Sort
+    sort_idx = {"score": 0, "critic": 2, "pass": 3, "artifacts": 6}[sort_by]
+    rows.sort(key=lambda r: -r[sort_idx])
+    rows = rows[:top]
+
+    console.print(f"\n[bold]Runs Leaderboard[/bold]  [dim](sorted by {sort_by}, top {len(rows)})[/dim]\n")
+
+    tbl = Table(show_header=True, header_style="bold cyan", box=None)
+    tbl.add_column("#", justify="right", width=3)
+    tbl.add_column("Run", style="bold", no_wrap=True, max_width=28)
+    tbl.add_column("Score", justify="right", width=6)
+    tbl.add_column("Critic", justify="right", width=6)
+    tbl.add_column("PASS", justify="right", width=5)
+    tbl.add_column("REVISE", justify="right", width=7)
+    tbl.add_column("REJECT", justify="right", width=7)
+    tbl.add_column("PASS%", justify="right", width=6)
+    tbl.add_column("Files", justify="right", width=5)
+
+    for rank, (score, name, critic_avg, n_pass, n_revise, n_reject, artifacts, pass_pct) in enumerate(rows, 1):
+        critic_str = f"{critic_avg:.1f}" if critic_avg else "—"
+        pass_str = str(n_pass) if (n_pass + n_revise + n_reject) > 0 else "—"
+        revise_str = str(n_revise) if (n_pass + n_revise + n_reject) > 0 else "—"
+        reject_str = str(n_reject) if (n_pass + n_revise + n_reject) > 0 else "—"
+        pass_pct_str = f"{pass_pct:.0f}%" if (n_pass + n_revise + n_reject) > 0 else "—"
+        score_str = f"{score:.1f}"
+
+        # Color top 3
+        rank_prefix = ""
+        if rank == 1:
+            rank_prefix = "[bold yellow]1[/bold yellow]"
+        elif rank == 2:
+            rank_prefix = "[bold cyan]2[/bold cyan]"
+        elif rank == 3:
+            rank_prefix = "[bold green]3[/bold green]"
+        else:
+            rank_prefix = str(rank)
+
+        tbl.add_row(rank_prefix, name, score_str, critic_str, pass_str, revise_str, reject_str, pass_pct_str, str(artifacts))
+
+    console.print(tbl)
+    console.print("\n[dim]Score = 0.5×AvgCritic + 3×PASS − 0.5×REJECT + artifact_bonus[/dim]")
 
 
 # =============================================================================
