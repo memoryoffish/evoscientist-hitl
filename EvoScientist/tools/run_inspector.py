@@ -301,6 +301,11 @@ def report_phase(phase: str) -> str:
     Call this at the start of each Phase so that the supervisor can see
     real-time progress without having to infer Phase from artifact filenames.
 
+    **Also returns any new supervisor-note.md content** appended since the last
+    phase transition. When the supervisor injects a note via `inject_research_note`,
+    this is how the main agent surfaces that guidance on its next phase boundary
+    — no longer dependent on ambient workspace context reloads.
+
     Args:
         phase: Phase label, e.g. "Phase 1", "Phase 2", "Phase 3.5", "Phase 4",
                "Phase 4.5", "Phase 5", or any free-form string.
@@ -318,13 +323,75 @@ def report_phase(phase: str) -> str:
         else:
             data = {}
         now_str = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")
+        now_ts = datetime.now(UTC).timestamp()
         data["current_phase"] = phase
         data["phase_updated_at"] = now_str
+        data["last_heartbeat"] = now_str  # V141: updated on every phase boundary
         # Accumulate timeline log for duration analysis
         log: list = data.get("phase_log", [])
         log.append({"phase": phase, "started_at": now_str})
         data["phase_log"] = log
+
+        # ── V139: surface new supervisor notes since last phase boundary ──
+        note_surfaced = ""
+        note_path = _active_workspace / "supervisor-note.md"
+        if note_path.exists():
+            note_mtime = note_path.stat().st_mtime
+            last_seen = data.get("supervisor_note_seen_at", 0.0)
+            if note_mtime > last_seen:
+                raw = note_path.read_text(encoding="utf-8", errors="replace")
+                # Extract only the sections newer than last_seen, i.e. the
+                # `## Supervisor Note — …` entries the agent hasn't seen.
+                # Simple strategy: if agent never saw it, surface the full file;
+                # otherwise surface everything after the last "seen" marker.
+                new_section = _extract_new_notes(raw, last_seen)
+                if new_section.strip():
+                    note_surfaced = new_section.strip()
+                data["supervisor_note_seen_at"] = now_ts
+
         status_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        return f"Phase reported: {phase}"
+
+        msg = f"Phase reported: {phase}"
+        if note_surfaced:
+            msg += (
+                "\n\n"
+                "── ⚠ NEW SUPERVISOR NOTES (read carefully before continuing) ──\n"
+                f"{note_surfaced}\n"
+                "── end of supervisor notes ──\n"
+                "\n"
+                "These notes were injected by a human supervisor while this run was active. "
+                "Incorporate the guidance into the current phase — do not treat it as optional."
+            )
+        return msg
     except Exception as exc:
         return f"Warning: could not write phase ({exc})"
+
+
+def _extract_new_notes(raw: str, last_seen_ts: float) -> str:
+    """Return supervisor-note.md sections newer than *last_seen_ts*.
+
+    Sections are delimited by `## Supervisor Note — YYYY-MM-DD HH:MM UTC`
+    headers. Preamble (e.g. the top-level `# notes` header, portfolio context)
+    is excluded — only structured note sections are returned.
+    """
+    import re as _re
+
+    sections = _re.split(r"(?m)^(?=## Supervisor Note)", raw)
+    kept: list[str] = []
+    for sec in sections:
+        m = _re.search(
+            r"## Supervisor Note\s*[—-]\s*(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})\s*UTC",
+            sec,
+        )
+        if not m:
+            continue  # skip preamble / non-note sections
+        try:
+            dt = datetime.strptime(
+                f"{m.group(1)} {m.group(2)}:{m.group(3)}", "%Y-%m-%d %H:%M"
+            ).replace(tzinfo=UTC)
+            if last_seen_ts <= 0 or dt.timestamp() > last_seen_ts:
+                kept.append(sec.strip())
+        except Exception:
+            # Can't parse timestamp — surface conservatively
+            kept.append(sec.strip())
+    return "\n\n".join(kept)
