@@ -3438,6 +3438,15 @@ def runs_prep_note(
             lines.append(f"- **{label}** — {cnt_str}")
         lines.append("")
 
+    if all_method_names:
+        lines += ["## Specific Methods Already in Portfolio (DO NOT REPRODUCE)"]
+        lines.append("These method names are already explored — do not re-propose them or close variants:")
+        for mname in all_method_names[:30]:
+            lines.append(f"- {mname}")
+        if len(all_method_names) > 30:
+            lines.append(f"- *(+{len(all_method_names) - 30} more — see crystallized-methods.md in other runs)*")
+        lines.append("")
+
     if top_gaps_list:
         lines += ["## High-Value Research Gaps (from cross-run gap-map analysis)"]
         for gap_name, count in top_gaps_list:
@@ -3448,7 +3457,7 @@ def runs_prep_note(
     lines += [
         "## Guidance for This Run",
         "- Strongly prefer ideas in the PRIORITIZE categories above",
-        "- Avoid re-proposing methods already present in this portfolio",
+        "- The 'Specific Methods' list above is off-limits — avoid reproposing them",
         "- For any gap listed above: the gap is real — design a method that directly addresses it",
         "- Every method must be an algorithm or system, not a characterization study",
     ]
