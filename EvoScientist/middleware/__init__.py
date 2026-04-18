@@ -23,6 +23,7 @@ from .memory import (
     create_memory_middleware,
 )
 from .output_cap import ToolOutputCapMiddleware
+from .supervisor_note import SupervisorNoteMiddleware
 from .tool_error_handler import ToolErrorHandlerMiddleware
 from .tool_selector import create_tool_selector_middleware
 from .utils import disable_thinking
@@ -37,6 +38,7 @@ __all__ = [
     "EvoMemoryState",
     "ExtractedMemory",
     "Question",
+    "SupervisorNoteMiddleware",
     "ToolErrorHandlerMiddleware",
     "ToolOutputCapMiddleware",
     "compute_context_editing_trigger",

@@ -369,6 +369,7 @@ def _get_default_middleware():
     """Build the default middleware list."""
     from .middleware import (
         ContextOverflowMapperMiddleware,
+        SupervisorNoteMiddleware,
         ToolErrorHandlerMiddleware,
         ToolOutputCapMiddleware,
         create_context_editing_middleware,
@@ -386,6 +387,8 @@ def _get_default_middleware():
         ToolErrorHandlerMiddleware(),
         *create_tool_selector_middleware(),
         create_memory_middleware(memory_dir, extraction_model=model),
+        # V143: surface supervisor notes on EVERY LLM call (not just phase boundaries)
+        SupervisorNoteMiddleware(),
     ]
 
     if cfg.enable_ask_user and not cfg.auto_approve:
