@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from langchain.agents.middleware.types import AgentMiddleware
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import HumanMessage
 from langgraph.runtime import Runtime
 
 logger = logging.getLogger(__name__)
@@ -127,12 +127,16 @@ class SupervisorNoteMiddleware(AgentMiddleware):
                 "Incorporate the guidance into your current work."
             )
 
-        sys_content = (
+        # NB: Anthropic's chat binding disallows non-consecutive SystemMessages,
+        # so we deliver the note as a HumanMessage with a distinctive banner the
+        # model will treat as out-of-band supervisor input.
+        msg_content = (
+            f"[SUPERVISOR OUT-OF-BAND MESSAGE — read before responding]\n"
             f"{banner_top}\n{new_notes.strip()}\n── end of supervisor notes ──\n\n{trailer}"
         )
         logger.info(
             "SupervisorNoteMiddleware: injecting %d chars of new notes (mtime %.0f > seen %.0f)",
-            len(sys_content),
+            len(msg_content),
             note_mtime,
             last_seen,
         )
@@ -141,7 +145,7 @@ class SupervisorNoteMiddleware(AgentMiddleware):
         self._advance_watermark(status_path, status_data, note_mtime)
 
         messages = state.get("messages", []) if isinstance(state, dict) else []
-        return {"messages": messages + [SystemMessage(content=sys_content)]}
+        return {"messages": messages + [HumanMessage(content=msg_content)]}
 
     @staticmethod
     def _advance_watermark(

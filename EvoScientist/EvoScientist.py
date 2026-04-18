@@ -511,6 +511,7 @@ def create_cli_agent(workspace_dir: str | None = None, checkpointer=None, config
     )
 
     model = _ensure_chat_model()
+    from .middleware import SupervisorNoteMiddleware  # V143
     mw: list[AgentMiddleware] = [
         create_context_editing_middleware(model),
         ToolOutputCapMiddleware(),
@@ -518,6 +519,7 @@ def create_cli_agent(workspace_dir: str | None = None, checkpointer=None, config
         ToolErrorHandlerMiddleware(),
         *create_tool_selector_middleware(),
         create_memory_middleware(_mem_dir, extraction_model=model),
+        SupervisorNoteMiddleware(),  # V143: real-time urgent note pickup
     ]
     if cfg.enable_ask_user and not cfg.auto_approve:
         from .middleware.ask_user import AskUserMiddleware
