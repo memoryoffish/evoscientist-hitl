@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V134 — CHANGELOG/RETROSPECTIVE to V133 (2026-04-18)
+
+CHANGELOG updated with V133-V134. RETROSPECTIVE updated to V134.
+
+## V133 — crystallizer kill logging mandate (2026-04-18)
+
+SKILL.md Phase 3 Loop Step 1 + prompts.py: added mandatory requirement to log
+all crystallizer-killed ideas (CHARACTERIZATION/REPLICATION type) to
+killed-ideas.md `## Crystallizer Kills (Phase 3)` section in table format
+(idea name | original type | kill reason). Previously, crystallizer kills were
+not explicitly logged, causing `_collect_funnel` to underestimate crystallizer
+kills (relying on unreliable ❌ symbol detection in crystallized-methods.md).
+
 ## V132 — CHANGELOG/RETROSPECTIVE to V131 (2026-04-18)
 
 CHANGELOG updated with V131-V132. RETROSPECTIVE updated to V132.

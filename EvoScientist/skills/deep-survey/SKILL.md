@@ -614,6 +614,13 @@ for iteration in 1..5:
        - CHARACTERIZATION and REPLICATION ideas are killed or transformed
        - Only surviving ideas proceed to critic
        - Save crystallizer output to `/artifacts/{topic}-survey/crystallized-methods.md`
+       - **⚠️ Log crystallizer kills (MANDATORY):** For every idea killed or
+         transformed by the crystallizer, add an entry to killed-ideas.md under
+         `## Crystallizer Kills (Phase 3)` section. Format:
+         `| Idea name | Original type | Reason for kill |`
+         This ensures `runs funnel` can track crystallizer stage accurately and
+         the audit trail is complete. Do NOT skip logging — even "transformed" ideas
+         should be logged if the original was CHARACTERIZATION/REPLICATION type.
     
     2. Send crystallized ideas to **critic-agent**
        - Critic evaluates: novelty, depth, method novelty, actionability, cross-insight

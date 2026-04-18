@@ -49,6 +49,9 @@ The deep-survey uses **questioning → critic loop (with crystallization inside)
    a. **method-crystallizer-agent FIRST** — forces question chains into concrete METHODs.
       Kills pure characterization ("measure X") and replication ("apply X to Y").
       Searches arXiv/S2 for the PROPOSED METHOD. Expect ≥30% kill rate.
+      **⚠️ Log crystallizer kills (MANDATORY):** Every killed or CHARACTERIZATION/REPLICATION
+      idea must be logged to killed-ideas.md `## Crystallizer Kills (Phase 3)` section
+      (table format: idea name | original type | kill reason). Enables `runs funnel` accuracy.
    b. **critic-agent** evaluates crystallized methods:
       - Contribution Type Gate: auto-rejects CHARACTERIZATION and REPLICATION
       - Method Novelty Check: reads papers via parse_paper_pdf to verify prior art

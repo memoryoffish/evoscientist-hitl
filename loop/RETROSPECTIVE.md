@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V132, loop continues)
+**Status:** Active (V134, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -151,6 +151,7 @@ Improvements to the research pipeline's output quality and compliance.
 | `runs reflect` | V117 | Post-run reflection: extracts kill patterns + surviving methods → appends lesson block to memory/ideation-memory.md; closes pre-inject→execute→post-reflect learn loop |
 | `runs prep-note` (V119 upgrade) | V119 | Now reads memory/ideation-memory.md and injects most recent 3 lesson blocks into supervisor-note.md; closes learn loop consumption side — lessons from runs reflect feed back into next run's agent context |
 | Phase 2.5 portfolio saturation constraint | V121 | SKILL.md + prompts.py: questioner must read supervisor-note.md "Method Categories Already Tried" — paradigms with ≥5 portfolio methods capped at 2 new sketches; budget redirected to underexplored paradigms |
+| Crystallizer kill logging | V133 | SKILL.md + prompts.py: crystallizer must log CHARACTERIZATION/REPLICATION kills to killed-ideas.md `## Crystallizer Kills (Phase 3)` (table format); fixes _collect_funnel undercount of crystallizer stage |
 | `runs check` REVISE guidance | V125 | Single-run check appends compliance block when re-review missing: extracts REVISE'd method names + target file path; eliminates gap between "✗ mandatory" and "what to do" |
 | `runs check --all` "Reflected?" | V127 | 4th column shows whether each completed run has been processed by `runs reflect` (entry in ideation-memory.md); Tip message when unreflected runs detected |
 | `runs promote` | V129 | Curate surviving methods into methods-library.md: list methods from crystallized-methods.md (with PASS detection) or promote a specific method to cross-run library |
@@ -230,6 +231,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V128 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V127 |
 | V130 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V129 |
 | V132 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V131 |
+| V134 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V133 |
 
 ---
 
