@@ -934,6 +934,7 @@ def runs_callback(ctx: typer.Context):
       similar   Cross-run method deduplication via TF-IDF similarity
       search    Full-text search across run artifacts
       export    Export run metadata and analytics to JSON
+      topics    Group runs by research area with per-topic statistics
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2619,6 +2620,105 @@ def runs_export(
         console.print(f"[green]Exported {len(results)} run(s) →[/green] {output}")
     else:
         console.print(json_str)
+
+
+@runs_app.command("topics")
+def runs_topics(
+    workdir: str | None = typer.Option(None, "--workdir", "-w", help="Workspace root"),
+):
+    """Group runs by research topic area and show per-topic statistics.
+
+    \b
+    Reads artifact directory names to infer research topics, groups runs,
+    and shows per-topic: run count, total survived methods, PASS rate.
+
+    Example:
+      evoscientist runs topics
+    """
+    import re as _re
+
+    _TOPIC_KEYWORDS: list[tuple[str, str]] = [
+        ("kv.cache|kvcache|kv_cache", "KV Cache Compression"),
+        ("kv.routing|kv_routing", "KV Routing"),
+        ("speculative.decoding", "Speculative Decoding"),
+        ("ssm|mamba|hybrid", "SSM / Mamba"),
+        ("peft|lora|fine.tun", "PEFT / Fine-Tuning"),
+        ("attention|long.context|ring", "Efficient Attention / Long Context"),
+        ("long.video|video.generation|video.interac", "Long Video"),
+        ("multimodal|vlm|vision", "Multimodal"),
+        ("explainer|explain", "Explainer / Testing"),
+    ]
+
+    def _infer_topic(topic_dir_name: str) -> str:
+        s = topic_dir_name.lower()
+        for pattern, label in _TOPIC_KEYWORDS:
+            if _re.search(pattern, s):
+                return label
+        return "Other"
+
+    runs_dir = _get_runs_dir(workdir)
+    if not runs_dir.exists():
+        console.print("[yellow]No runs/ directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    # Collect per-topic stats
+    from collections import defaultdict
+    topic_runs: dict[str, list[str]] = defaultdict(list)
+    topic_methods: dict[str, int] = defaultdict(int)
+    topic_pass: dict[str, int] = defaultdict(int)
+    topic_total: dict[str, int] = defaultdict(int)
+
+    for run_dir in sorted(d for d in runs_dir.iterdir() if d.is_dir()):
+        arts = run_dir / "artifacts"
+        if not arts.exists():
+            continue
+        topic_dirs = [d for d in arts.iterdir() if d.is_dir()]
+        if not topic_dirs:
+            continue
+        topic_label = _infer_topic(topic_dirs[0].name)
+        topic_runs[topic_label].append(run_dir.name)
+
+        # methods and expert panel from runs
+        panel_files = list(arts.rglob("expert-panel-review.md"))
+        if panel_files:
+            try:
+                vd = _parse_expert_panel(panel_files[0].read_text(errors="replace"))
+                topic_methods[topic_label] += vd["total"]
+                topic_pass[topic_label] += vd["pass_"]
+                topic_total[topic_label] += vd["total"]
+            except Exception:
+                pass
+
+    if not topic_runs:
+        console.print("[yellow]No run artifacts found.[/yellow]")
+        raise typer.Exit(0)
+
+    console.print("\n[bold]Research Topics Overview[/bold]\n")
+    tbl = Table(show_header=True, header_style="bold cyan", box=None)
+    tbl.add_column("Topic", style="bold", no_wrap=True, max_width=35)
+    tbl.add_column("Runs", justify="right", width=5)
+    tbl.add_column("Methods", justify="right", width=8)
+    tbl.add_column("PASS", justify="right", width=5)
+    tbl.add_column("PASS%", justify="right", width=6)
+    tbl.add_column("Run Names", style="dim", no_wrap=False, max_width=45)
+
+    # Sort by run count descending
+    for topic in sorted(topic_runs, key=lambda t: -len(topic_runs[t])):
+        runs_list = topic_runs[topic]
+        n_runs = len(runs_list)
+        n_methods = topic_methods[topic]
+        n_pass = topic_pass[topic]
+        n_total = topic_total[topic]
+        pass_pct = f"{n_pass * 100 // n_total}%" if n_total else "—"
+        runs_str = " ".join(runs_list[:3])
+        if len(runs_list) > 3:
+            runs_str += f" … +{len(runs_list) - 3} more"
+        tbl.add_row(topic, str(n_runs), str(n_methods) if n_methods else "—",
+                    str(n_pass) if n_total else "—", pass_pct, runs_str)
+
+    console.print(tbl)
+    total_runs = sum(len(v) for v in topic_runs.values())
+    console.print(f"\n[dim]{len(topic_runs)} topic(s), {total_runs} run(s) total.[/dim]")
 
 
 # =============================================================================
