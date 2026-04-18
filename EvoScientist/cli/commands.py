@@ -2164,8 +2164,13 @@ def runs_similar(
     )
     # Format B (early): ### Idea N: Name — status determined by body
     _FMT_B = re.compile(r"###\s+Idea\s+\d+:\s+(.+)")
-    _STATUS_SURVIVED = re.compile(r"\*\*Status:\*\*\s*(✅|🔄)\s*\*\*SURVIVED\*\*", re.IGNORECASE)
-    _STATUS_KILLED = re.compile(r"\*\*Status:\*\*\s*❌\s*\*\*KILLED\*\*", re.IGNORECASE)
+    # Format C (Lite mode): ### M1: Name — Description  (status in body: "- **Survive:** ✅")
+    _FMT_C = re.compile(r"###\s+M\d+:\s+(.+)")
+    _STATUS_SURVIVED = re.compile(r"\*\*Status:\*\*\s*(✅|🔄)\s*\*\*SURVIVED\*\*|\bSurvive:\s*✅|\bSURVIVED\b", re.IGNORECASE)
+    _STATUS_KILLED = re.compile(r"\*\*Status:\*\*\s*❌\s*\*\*KILLED\*\*|\bKill:\s*✅|\bKILL(?:ED)?\b", re.IGNORECASE)
+    # Check executive summary table for overall kill/survive status
+    _SUMMARY_SURVIVED = re.compile(r"SURVIVED.*M(\d+).*\(([^)]+)\)|M(\d+).*SURVIVED")
+    _SUMMARY_KILLED = re.compile(r"KILLED.*M(\d+)|M(\d+).*KILLED")
     _DESC_STOP = re.compile(r"^###\s+|^---")
 
     def _extract_methods(path: Path, survived_only: bool) -> list[tuple[str, str, str]]:
@@ -2175,6 +2180,14 @@ def runs_similar(
             text = path.read_text(errors="replace")
         except OSError:
             return []
+
+        # Pre-build a killed-method-numbers set from executive summary for Format C
+        killed_m_nums: set[str] = set()
+        _EXEC_ROW = re.compile(r"\*\*KILLED\*\*[^|]*\|[^|]*\|([^|]+)\|")
+        for row_match in _EXEC_ROW.finditer(text):
+            for m_match in re.finditer(r"\bM(\d+)\b", row_match.group(1)):
+                killed_m_nums.add(m_match.group(1))
+
         results = []
         lines = text.splitlines()
         i = 0
@@ -2182,9 +2195,11 @@ def runs_similar(
             line = lines[i]
             status_icon: str | None = None
             raw_name: str | None = None
+            m_num: str | None = None
 
             ma = _FMT_A.match(line)
             mb = _FMT_B.match(line) if not ma else None
+            mc = _FMT_C.match(line) if not ma and not mb else None
 
             if ma:
                 status_icon, raw_name = ma.group(1), ma.group(2).strip()
@@ -2202,6 +2217,28 @@ def runs_similar(
                     k += 1
                 if status_icon is None:
                     status_icon = "✅"  # assume survived if no explicit status
+            elif mc:
+                raw_name = mc.group(1).strip()
+                # extract M number from header
+                m_num_m = re.match(r"M(\d+):", line.lstrip("#").strip())
+                m_num = m_num_m.group(1) if m_num_m else None
+                # check executive summary first
+                if m_num and m_num in killed_m_nums:
+                    status_icon = "❌"
+                else:
+                    # scan body for survive/kill lines
+                    k = i + 1
+                    while k < len(lines) and not _DESC_STOP.match(lines[k]):
+                        body = lines[k]
+                        if re.search(r"Survive:\s*✅|Classification.*✅\s*METHOD", body):
+                            status_icon = "✅"
+                            break
+                        if re.search(r"Kill:\s*✅|Classification.*❌\s*(?:KILL|REPLICATION|CHARACTERIZATION)", body):
+                            status_icon = "❌"
+                            break
+                        k += 1
+                    if status_icon is None:
+                        status_icon = "✅"  # assume survived if no clear kill signal
 
             if raw_name is not None:
                 if survived_only and status_icon not in ("✅", "🔄"):
