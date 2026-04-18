@@ -74,10 +74,48 @@ class MCPSupervisorChatModel(BaseChatModel):
     model_hint: str = "claude"
     timeout_sec: float = 600.0
     metadata_: dict[str, Any] = {}
+    # V154: record bound tools so the supervisor sees them in metadata,
+    # but human response is free-form text (no actual tool invocation).
+    _bound_tools: list[Any] = []
 
     @property
     def _llm_type(self) -> str:
         return "supervisor-mcp"
+
+    def bind_tools(
+        self,
+        tools: list[Any],
+        *,
+        tool_choice: Any = None,
+        **kwargs: Any,
+    ) -> "MCPSupervisorChatModel":
+        """V154: no-op bind_tools — required by LangChain agent scaffolding.
+
+        When a deepagents subagent is compiled, the framework calls
+        `chat_model.bind_tools([...])` to attach the subagent's tools to the
+        model. The default BaseChatModel.bind_tools raises NotImplementedError,
+        which crashed every supervisor-mcp subagent at dispatch time.
+
+        Our model routes LLM output to a human supervisor via MCP; the human
+        writes free-form text, no tool calls. So we accept the tools list
+        (record it in metadata so the supervisor knows what tools the agent
+        *could* call), and return self. The human can describe intended tool
+        usage in their response, and the downstream agent loop interprets
+        plain text as the final turn.
+        """
+        # Shallow clone keeps LangChain happy; we still share queue state.
+        new = self.__class__(
+            agent_name=self.agent_name,
+            model_hint=self.model_hint,
+            timeout_sec=self.timeout_sec,
+            metadata_=dict(self.metadata_),
+        )
+        tool_names = [getattr(t, "name", repr(t)) for t in (tools or [])]
+        new._bound_tools = list(tools or [])
+        new.metadata_["bound_tool_names"] = tool_names
+        if tool_choice is not None:
+            new.metadata_["tool_choice"] = str(tool_choice)
+        return new
 
     def _generate(
         self,
