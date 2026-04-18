@@ -4,6 +4,18 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V88 — CHANGELOG/RETROSPECTIVE to V87 (2026-04-18)
+
+CHANGELOG updated with V87-V88. RETROSPECTIVE updated to V88.
+
+## V87 — `runs export` enriched with grade + crystallizer kill rate (2026-04-18)
+
+`runs export` JSON now includes:
+- `crystallizer`: {survived, killed, total, kill_rate_pct, target_met} from ✅/❌ markers in crystallized-methods.md
+- `grade`: {letter, composite_score, pass_rate_pct, critic_avg, artifact_completeness_pct}
+
+External tools and scripts no longer need to recompute these metrics from raw artifacts.
+
 ## V86 — CHANGELOG/RETROSPECTIVE to V85 (2026-04-18)
 
 CHANGELOG updated with V85-V86. RETROSPECTIVE updated to V86.

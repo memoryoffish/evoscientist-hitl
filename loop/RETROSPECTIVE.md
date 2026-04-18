@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V86, loop continues)
+**Status:** Active (V88, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -98,6 +98,7 @@ Extract insight from completed runs without re-running them.
 | `runs search` | V40 | Full-text regex search across all run artifacts, keyword highlighting, context lines |
 | `runs search --type` | V42 | 10 predefined artifact type filters (critic, expert, summary, methods, …) |
 | `runs export` | V44 | JSON export of run metadata + analytics (expert panel, critic scores, artifact list) |
+| `runs export` (V87 upgrade) | V87 | New fields: crystallizer {survived/killed/kill_rate_pct/target_met} + grade {letter/composite_score/pass_rate_pct/critic_avg/artifact_pct} |
 | `runs similar` — Format C | V46 | Lite Mode crystallized-methods support; 31 methods / 5 runs (was 18/3) |
 | `runs topics` | V48 | Group runs by research area (9 keyword patterns), per-topic PASS stats |
 | `runs leaderboard` | V50 | Composite quality score (critic avg + PASS×3 − REJECT×0.5 + artifact bonus); --sort/--top options |
@@ -181,6 +182,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V82 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V81 |
 | V84 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V83 |
 | V86 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V85 |
+| V88 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V87 |
 
 ---
 

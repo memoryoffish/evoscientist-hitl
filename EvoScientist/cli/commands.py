@@ -2881,6 +2881,50 @@ def runs_export(
                 if all_scores:
                     data["critic_avg_score"] = round(sum(all_scores) / len(all_scores), 2)
 
+        # crystallizer kill rate
+        import re as _rex
+        _CM_PAT2 = _rex.compile(r"###\s+(✅|🔄|❌)")
+        cm_survived = cm_killed = 0
+        if artifacts_dir.exists():
+            for cm_file in artifacts_dir.rglob("crystallized-methods.md"):
+                for line in cm_file.read_text(errors="replace").splitlines():
+                    m = _CM_PAT2.match(line)
+                    if m:
+                        if m.group(1) in ("✅", "🔄"):
+                            cm_survived += 1
+                        else:
+                            cm_killed += 1
+        if cm_survived + cm_killed > 0:
+            data["crystallizer"] = {
+                "survived": cm_survived,
+                "killed": cm_killed,
+                "total": cm_survived + cm_killed,
+                "kill_rate_pct": round(cm_killed / (cm_survived + cm_killed) * 100, 1),
+                "target_met": (cm_killed / (cm_survived + cm_killed)) >= 0.30,
+            }
+
+        # grade
+        if artifacts_dir.exists() and data.get("expert_panel", {}).get("total", 0) > 0:
+            ep = data["expert_panel"]
+            ep_total = ep["total"]
+            pass_rate = ep["pass"] / ep_total * 100 if ep_total else 0.0
+            critic_avg_g = data.get("critic_avg_score", 0.0) * 10
+            topic_dirs_e = [d for d in artifacts_dir.iterdir() if d.is_dir()]
+            td_e = max(topic_dirs_e, key=lambda d: d.stat().st_mtime) if topic_dirs_e else None
+            _MANDATORY_E = ["landscape.md", "deep-analysis.md", "questions.md",
+                            "crystallized-methods.md", "expert-panel-review.md",
+                            "summary.md", "report.md", "summary-plain.md", "gap-map.md"]
+            art_pres_e = sum(1 for f in _MANDATORY_E if td_e and (td_e / f).exists()) if td_e else 0
+            art_score_e = art_pres_e / len(_MANDATORY_E) * 100
+            composite_e = pass_rate * 0.40 + critic_avg_g * 0.30 + art_score_e * 0.20
+            data["grade"] = {
+                "letter": _score_to_grade(composite_e),
+                "composite_score": round(composite_e, 1),
+                "pass_rate_pct": round(pass_rate, 1),
+                "critic_avg": round(data.get("critic_avg_score", 0.0), 2),
+                "artifact_completeness_pct": round(art_score_e, 1),
+            }
+
         # log size
         log_file = run_dir / "log.txt"
         if log_file.exists():
