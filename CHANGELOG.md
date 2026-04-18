@@ -4,6 +4,19 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V112 — CHANGELOG/RETROSPECTIVE to V111 (2026-04-18)
+
+CHANGELOG updated with V111-V112. RETROSPECTIVE updated to V112.
+
+## V111 — runs brief: quick one-screen run summary (2026-04-18)
+
+New `runs brief [run-name] [--lines N]` command: shows PASS%/Critic/Sketches/Kill%/
+Final-PASS stats, top 5 surviving method names from crystallized-methods.md, and
+a configurable excerpt from summary-plain.md (or summary.md as fallback). Defaults
+to most recent run. Kill%≥30% highlighted green. All data from existing helpers
+(_collect_funnel, _parse_expert_panel, _parse_critic_review). Designed for quick
+"do I need to intervene?" decision without opening any files.
+
 ## V110 — CHANGELOG/RETROSPECTIVE to V109 (2026-04-18)
 
 CHANGELOG updated with V109-V110. RETROSPECTIVE updated to V110.

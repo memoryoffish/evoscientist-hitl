@@ -4940,6 +4940,130 @@ def runs_trend(
     console.print("[dim]Sorted oldest-first. Grade = 40% PASS + 30% Critic + 20% Artifacts. Kill% = all kills / all ideas.[/dim]\n")
 
 
+@runs_app.command("brief")
+def runs_brief(
+    run_name: Annotated[str | None, typer.Argument(help="Run name (defaults to most recent)")] = None,
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
+    lines: Annotated[int, typer.Option("--lines", "-n", help="Lines of summary to show")] = 8,
+):
+    """Quick one-screen summary of a run: stats + summary excerpt.
+
+    \b
+    Shows: grade, PASS%, critic avg, kill rate, top surviving methods, and
+    the first N lines of summary-plain.md (or summary.md as fallback).
+
+    \b
+    Example:
+      evoscientist runs brief
+      evoscientist runs brief kv-routing-v1
+      evoscientist runs brief --lines 15
+    """
+    runs_root = _get_runs_dir(workdir)
+    if not runs_root.is_dir():
+        console.print("[yellow]No runs directory found.[/yellow]")
+        raise typer.Exit(1)
+
+    if run_name:
+        run_dir = runs_root / run_name
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run_name}[/red]")
+            raise typer.Exit(1)
+    else:
+        run_dirs = [d for d in runs_root.iterdir() if d.is_dir() and (d / "artifacts").is_dir()]
+        if not run_dirs:
+            console.print("[yellow]No runs with artifacts found.[/yellow]")
+            raise typer.Exit(1)
+        run_dir = max(run_dirs, key=lambda d: d.stat().st_mtime)
+
+    art_dir = run_dir / "artifacts"
+    topic_dirs = [d for d in art_dir.iterdir() if d.is_dir()] if art_dir.exists() else []
+    td = max(topic_dirs, key=lambda d: d.stat().st_mtime) if topic_dirs else None
+
+    console.print(f"\n[bold]Run: {run_dir.name}[/bold]\n")
+
+    # ── Stats row ──────────────────────────────────────────────────────────
+    ep_pass = ep_total = 0
+    critic_scores: list[float] = []
+    if td:
+        for ep in td.glob("expert-panel-review*.md"):
+            vd = _parse_expert_panel(ep.read_text(errors="replace"))
+            ep_pass += vd.get("pass_", 0)
+            ep_total += vd.get("total", 0)
+        for cf in td.rglob("critic-*.md"):
+            p = _parse_critic_review(cf.read_text(errors="replace"))
+            s = p.get("avg_score")
+            if s is not None:
+                critic_scores.append(float(s))
+
+    f = _collect_funnel(art_dir) if art_dir.exists() else {}
+    total_k = f.get("cryst_k", 0) + f.get("critic_k", 0) + f.get("pretriage", 0) + f.get("pa_drops", 0)
+    denom = f.get("sketches", 0) or (f.get("phase3_surv", 0) + total_k)
+
+    pass_pct = ep_pass / ep_total * 100 if ep_total > 0 else None
+    critic_avg = sum(critic_scores) / len(critic_scores) if critic_scores else None
+    kill_pct = total_k / denom * 100 if denom > 0 else None
+
+    stats_parts = []
+    if pass_pct is not None:
+        stats_parts.append(f"PASS {pass_pct:.0f}%")
+    if critic_avg is not None:
+        stats_parts.append(f"Critic {critic_avg * 10:.1f}")
+    if f.get("sketches"):
+        stats_parts.append(f"Sketches {f['sketches']}")
+    if kill_pct is not None:
+        kc = "[green]" if kill_pct >= 30 else ""
+        ke = "[/green]" if kill_pct >= 30 else ""
+        stats_parts.append(f"{kc}Kill {kill_pct:.0f}%{ke}")
+    if f.get("final_pass"):
+        stats_parts.append(f"[bold green]Final PASS {f['final_pass']}[/bold green]")
+
+    if stats_parts:
+        console.print("  " + "  |  ".join(stats_parts))
+    else:
+        console.print("  [dim]No stats available[/dim]")
+
+    # ── Surviving methods ──────────────────────────────────────────────────
+    if td:
+        cm_path = td / "crystallized-methods.md"
+        if cm_path.exists():
+            method_names = re.findall(r"^###\s+(?:Method\s+\d+|✅[^:]+):\s*(.+)", cm_path.read_text(errors="replace"), re.MULTILINE)
+            if method_names:
+                console.print(f"\n[bold cyan]Surviving methods ({len(method_names)}):[/bold cyan]")
+                for mn in method_names[:5]:
+                    console.print(f"  • {mn.strip()}")
+                if len(method_names) > 5:
+                    console.print(f"  [dim]... +{len(method_names) - 5} more[/dim]")
+
+    # ── Summary excerpt ────────────────────────────────────────────────────
+    summary_path: Path | None = None
+    if td:
+        for fn in ("summary-plain.md", "summary.md"):
+            p = td / fn
+            if p.exists():
+                summary_path = p
+                break
+
+    if summary_path:
+        text_lines = summary_path.read_text(errors="replace").splitlines()
+        # Skip leading blank lines and the title line
+        start = 0
+        for i, line in enumerate(text_lines):
+            if line.strip() and not line.startswith("#"):
+                start = i
+                break
+        excerpt = text_lines[start: start + lines]
+        console.print(f"\n[bold cyan]Summary excerpt ({summary_path.name}):[/bold cyan]")
+        console.print("[dim]" + "─" * 60 + "[/dim]")
+        for line in excerpt:
+            console.print(f"  {line}")
+        if len(text_lines) - start > lines:
+            console.print(f"  [dim]... ({len(text_lines) - start - lines} more lines — open {summary_path.name} for full text)[/dim]")
+    else:
+        console.print("\n  [dim]No summary file found.[/dim]")
+
+    console.print()
+
+
 # =============================================================================
 # Config commands
 # =============================================================================
