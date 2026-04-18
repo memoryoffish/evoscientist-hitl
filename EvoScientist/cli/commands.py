@@ -3285,7 +3285,16 @@ Mode: Lite (no GPU required)
         import sys
         print(run_prompt)
         console.print("[dim]─────────────────────────────────────────────────────[/dim]")
-        console.print(f"\n[dim]To launch: evoscientist run -n {topic_slug}-{ts} --auto-approve --ui cli -p \"$(cat prompt.txt)\"[/dim]")
+        run_name = f"{topic_slug}-{ts}"
+        console.print(f"\n[bold]Launch workflow:[/bold]")
+        console.print(f"[dim]  # Step 1: save prompt[/dim]")
+        console.print(f"[dim]  cat > prompt.txt << 'EOF'[/dim]")
+        console.print(f"[dim]  {run_prompt.split(chr(10))[0]}...[/dim]")
+        console.print(f"[dim]  EOF[/dim]")
+        console.print(f"[dim]  # Step 2: pre-inject portfolio context[/dim]")
+        console.print(f"[dim]  evoscientist runs prep-note {run_name}[/dim]")
+        console.print(f"[dim]  # Step 3: launch[/dim]")
+        console.print(f"[dim]  uv run python -m EvoScientist -m run -n {run_name} --auto-approve --ui cli -p \"$(cat prompt.txt)\"[/dim]")
 
 
 @runs_app.command("prep-note")

@@ -4,6 +4,28 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V72 — CHANGELOG/RETROSPECTIVE to V71 (2026-04-18)
+
+CHANGELOG updated with V71-V72. RETROSPECTIVE updated to V72.
+
+## V71 — `runs suggest --generate-prompt` integrates prep-note step (2026-04-18)
+
+`runs suggest --generate-prompt` output now shows a 3-step portfolio-aware launch workflow:
+
+```
+Launch workflow:
+  # Step 1: save prompt
+  cat > prompt.txt << 'EOF'
+  ...
+  EOF
+  # Step 2: pre-inject portfolio context
+  evoscientist runs prep-note <run-name>
+  # Step 3: launch
+  uv run python -m EvoScientist -m run -n <run-name> --auto-approve ...
+```
+
+Previously showed only the launch command. Now the V59→V63→V67 pipeline is surfaced as a single copy-paste workflow.
+
 ## V70 — CHANGELOG/RETROSPECTIVE to V69 (2026-04-18)
 
 CHANGELOG updated with V69-V70. RETROSPECTIVE updated to V70.
