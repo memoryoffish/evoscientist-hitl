@@ -985,6 +985,7 @@ def runs_callback(ctx: typer.Context):
       grade           Letter grade (A+ to F) for completed runs
       new             Create a new run directory + generate prep-note in one command
       prep-note       Pre-inject portfolio context before starting a new run
+      promote         Add a surviving method from a run to methods-library.md
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -5461,6 +5462,108 @@ def runs_brief(
         console.print("\n  [dim]No summary file found.[/dim]")
 
     console.print()
+
+
+@runs_app.command("promote")
+def runs_promote(
+    run_name: Annotated[str, typer.Argument(help="Run name containing the method to promote")],
+    method_num: Annotated[int | None, typer.Argument(help="Method number (1-based). Omit to list methods.")] = None,
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
+    library: Annotated[str, typer.Option("--library", "-l", help="Output library file")] = "methods-library.md",
+):
+    """Promote a surviving method from a run into the portfolio methods-library.md.
+
+    \b
+    Extracts a method section from crystallized-methods.md and appends it to
+    methods-library.md (workspace root), creating a cross-run curated method list.
+
+    \b
+    Examples:
+      evoscientist runs promote kv-routing-v1          # list available methods
+      evoscientist runs promote kv-routing-v1 2        # promote Method 2
+    """
+    runs_root = _get_runs_dir(workdir)
+    run_dir = runs_root / run_name
+    if not run_dir.exists():
+        console.print(f"[red]Run not found: {run_name}[/red]")
+        raise typer.Exit(1)
+
+    # Find crystallized-methods.md
+    art_dir = run_dir / "artifacts"
+    cm_files = list(art_dir.rglob("crystallized-methods.md")) if art_dir.exists() else []
+    if not cm_files:
+        console.print(f"[yellow]No crystallized-methods.md found in {run_name}[/yellow]")
+        raise typer.Exit(1)
+    cm_path = cm_files[0]
+    cm_text = cm_path.read_text(errors="replace")
+
+    # Parse method sections
+    _METHOD_HDR = re.compile(
+        r"^(?P<hdr>#{2,4}\s+(?:(?:✅|🔄|❌)\s+)?(?:METHOD|Idea|M)\s*(?P<num>\d+)[:\.]?\s*(?P<name>.+))$",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    sections: list[tuple[int, str, str]] = []  # (num, name, content)
+    matches = list(_METHOD_HDR.finditer(cm_text))
+    for i, m in enumerate(matches):
+        num = int(m.group("num"))
+        name = m.group("name").strip()
+        start = m.start()
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(cm_text)
+        content = cm_text[start:end].strip()
+        sections.append((num, name, content))
+
+    if not sections:
+        console.print(f"[yellow]No parseable method sections found in {cm_path.name}[/yellow]")
+        raise typer.Exit(1)
+
+    if method_num is None:
+        # List available methods
+        console.print(f"\n[bold]Methods in {run_name}[/bold]  [dim]({cm_path.name})[/dim]\n")
+        for num, name, _ in sections:
+            ep_icon = ""
+            # Check if this method passed expert panel (look for PASS near its name)
+            ep_file = cm_path.parent / "expert-panel-review.md"
+            if ep_file.exists():
+                ep_txt = ep_file.read_text(errors="replace")
+                if re.search(re.escape(name[:30]), ep_txt, re.IGNORECASE):
+                    if re.search(r"\bPASS\b", ep_txt[ep_txt.lower().find(name[:20].lower()):
+                                                     ep_txt.lower().find(name[:20].lower()) + 200]):
+                        ep_icon = "  [green]★ PASS[/green]"
+            console.print(f"  [bold]{num}[/bold]  {name}{ep_icon}")
+        console.print(f"\n[dim]Run: evoscientist runs promote {run_name} <number>[/dim]")
+        return
+
+    # Find the requested method
+    match_sec = next(((n, nm, c) for n, nm, c in sections if n == method_num), None)
+    if not match_sec:
+        console.print(f"[red]Method {method_num} not found. Available: {[n for n, _, _ in sections]}[/red]")
+        raise typer.Exit(1)
+
+    _, method_name, method_content = match_sec
+
+    # Determine library path (workspace root)
+    from ..paths import WORKSPACE_ROOT
+    lib_path = Path(WORKSPACE_ROOT) / library
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    entry = (
+        f"\n---\n\n"
+        f"## [{run_name}] {method_name}\n\n"
+        f"*Promoted: {date_str} | Source: {cm_path.relative_to(Path(WORKSPACE_ROOT))}*\n\n"
+        f"{method_content}\n"
+    )
+
+    # Create or append to library
+    if not lib_path.exists():
+        lib_path.write_text(f"# Methods Library\n\n*Curated surviving methods from EvoScientist runs.*\n", encoding="utf-8")
+
+    with open(lib_path, "a", encoding="utf-8") as f:
+        f.write(entry)
+
+    console.print(f"[green]✓ Promoted:[/green] {method_name}")
+    console.print(f"  Run: {run_name}  →  {lib_path}")
+    n_methods = cm_text.count("## [")
+    total = len(list(lib_path.read_text(errors="replace").split("## [")) ) - 1
+    console.print(f"  Library now has {total} method(s): {lib_path.name}")
 
 
 # =============================================================================

@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V128, loop continues)
+**Status:** Active (V130, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -152,6 +152,7 @@ Improvements to the research pipeline's output quality and compliance.
 | Phase 2.5 portfolio saturation constraint | V121 | SKILL.md + prompts.py: questioner must read supervisor-note.md "Method Categories Already Tried" — paradigms with ≥5 portfolio methods capped at 2 new sketches; budget redirected to underexplored paradigms |
 | `runs check` REVISE guidance | V125 | Single-run check appends compliance block when re-review missing: extracts REVISE'd method names + target file path; eliminates gap between "✗ mandatory" and "what to do" |
 | `runs check --all` "Reflected?" | V127 | 4th column shows whether each completed run has been processed by `runs reflect` (entry in ideation-memory.md); Tip message when unreflected runs detected |
+| `runs promote` | V129 | Curate surviving methods into methods-library.md: list methods from crystallized-methods.md (with PASS detection) or promote a specific method to cross-run library |
 
 ### Theme 6: UX Polish (V26-V36)
 
@@ -226,6 +227,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V124 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V123 |
 | V126 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V125 |
 | V128 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V127 |
+| V130 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V129 |
 
 ---
 

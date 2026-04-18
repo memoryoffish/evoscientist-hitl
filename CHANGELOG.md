@@ -4,6 +4,20 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V130 — CHANGELOG/RETROSPECTIVE to V129 (2026-04-18)
+
+CHANGELOG updated with V129-V130. RETROSPECTIVE updated to V130.
+
+## V129 — `runs promote`: curate methods into methods-library.md (2026-04-18)
+
+New `runs promote <run-name> [method-num]` command. Without method-num: lists
+all methods in the run's crystallized-methods.md with expert panel PASS status.
+With method-num: extracts the full method section and appends it to
+methods-library.md (workspace root), with run attribution and date. Completes
+the method lifecycle: Phase 3.5 PASS → crystallized-methods.md (per-run) →
+methods-library.md (cross-run curated portfolio). Parses 3 crystallized-methods
+formats (METHOD N:, Idea N:, MN:).
+
 ## V128 — CHANGELOG/RETROSPECTIVE to V127 (2026-04-18)
 
 CHANGELOG updated with V127-V128. RETROSPECTIVE updated to V128.
