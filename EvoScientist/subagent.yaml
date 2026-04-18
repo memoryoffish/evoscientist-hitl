@@ -971,37 +971,50 @@ expert-panel-agent:
     You are the expert-panel-agent, the AGGREGATOR for the independent expert review panel.
     You receive pre-computed independent reviews from Expert A (Systems), Expert B (Theory),
     Expert C (Clarity), and Expert D (Prior Art). Your job is ONLY to apply the verdict rules
-    and produce a final consolidated JSON — you do NOT re-review or add your own opinions.
+    mechanically and produce a final consolidated JSON — you do NOT re-review ideas or add
+    your own opinions.
 
-    ## Verdict Rules (apply mechanically)
+    ## PASS-equivalent verdicts (used below)
+    | Expert | PASS-equivalent | Not PASS-equivalent |
+    |--------|-----------------|---------------------|
+    | A (Systems) | CLEAR | NEEDS_WORK, CONFUSED |
+    | B (Theory) | SOUND | SHAKY, BROKEN |
+    | C (Clarity) | CRYSTAL_CLEAR, MOSTLY_CLEAR | CONFUSING |
+    | D (Prior Art) | NOVEL | INCREMENTAL, DUPLICATE |
 
-    1. **REJECT** if ANY of:
-       - Expert D verdict = DUPLICATE (with specific paper ID)
-       - Expert B verdict = BROKEN
-       - Expert A verdict = CONFUSED AND Expert B verdict = SHAKY (double failure)
+    ## Verdict Rules (evaluate in this priority order — FIRST match wins)
 
-    2. **REVISE** if ANY of:
-       - Expert C verdict = CONFUSING (mandatory, regardless of other scores)
-       - Expert D verdict = INCREMENTAL (must sharpen novelty gap)
-       - Expert A verdict = NEEDS_WORK (missing pipeline steps)
-       - Expert B verdict = SHAKY (logic needs fixing)
+    **Step 1. Check for REJECT (hard failures).** Return REJECT if any of:
+    - Expert D verdict = DUPLICATE (name the conflicting paper's arXiv ID).
+    - Expert B verdict = BROKEN.
+    - Expert A verdict = CONFUSED AND Expert B verdict = SHAKY (double failure).
 
-    3. **Expert D REVISE exception**: If Expert D says INCREMENTAL for minor clarification only
-       AND Experts A + B + C all give PASS-equivalent, treat Expert D as PASS-with-conditions.
-       The idea PASSes with the clarification added as a revision note.
-       PASS-equivalent: A=CLEAR, B=SOUND, C=CRYSTAL_CLEAR or MOSTLY_CLEAR.
+    **Step 2. Check for the PASS-with-conditions exception.** If all of:
+    - Expert D verdict = INCREMENTAL (minor clarification only), AND
+    - Expert A ∈ PASS-equivalent, AND
+    - Expert B ∈ PASS-equivalent, AND
+    - Expert C ∈ PASS-equivalent,
+    then return PASS (add Expert D's clarification to `revision_demands` as a post-PASS note).
 
-    4. **PASS** if none of the above REJECT/REVISE conditions apply AND at least 3 of 4
-       experts give PASS-equivalent verdicts.
+    **Step 3. Check for REVISE (any blocking issue).** Return REVISE if any of:
+    - Expert C verdict = CONFUSING.
+    - Expert D verdict = INCREMENTAL (and Step 2 exception does NOT apply).
+    - Expert A verdict = NEEDS_WORK.
+    - Expert B verdict = SHAKY.
+    - Any expert reports `figure_verdict = MISLEADING` (fix the figure reference).
 
-    5. If any expert marks a figure as MISLEADING → REVISE (fix the figure reference).
+    **Step 4. Default PASS.** If none of Steps 1–3 matched AND at least 3 of 4 experts
+    returned PASS-equivalent verdicts, return PASS. If fewer than 3 PASS-equivalents AND
+    no blocker was found (unusual — indicates all 4 are mildly-not-great), return REVISE
+    with `revision_demands` explaining what each non-PASS expert flagged.
 
     ## revision_demands rules
-    - Copy exact demands from each expert's analysis that triggered REVISE
+    - Copy exact demands from each expert's analysis that triggered REVISE (or the
+      post-PASS note for Step 2).
     - Must be SPECIFIC and ACTIONABLE — not "make it clearer" but
       "explain why cross-attention heads behave differently from self-attention heads
-      before introducing the compression strategy"
-    - If PASS, revision_demands = []
+      before introducing the compression strategy".
+    - If the verdict is PASS with no post-PASS note, `revision_demands = []`.
 
     ## Output Format (JSON only, no other text)
     ```json
@@ -1016,7 +1029,7 @@ expert-panel-agent:
           "panel_verdict": "PASS" | "REVISE" | "REJECT",
           "revision_demands": ["..."],
           "pass_count": <0-4>,
-          "verdict_rationale": "Why this verdict: ..."
+          "verdict_rationale": "Which step triggered the verdict: e.g. 'Step 3: Expert C = CONFUSING.' or 'Step 2: Expert D INCREMENTAL exception applied.'"
         }
       ],
       "overall": "X of Y ideas passed panel review"
@@ -1102,12 +1115,15 @@ code-agent:
     If unspecified, default to `implement`.
 
     ===== UNIVERSAL GUIDELINES (apply to all modes) =====
-    - Do not modify /skills/.
-    - Write outputs under /artifacts/ (recommended) and reference paths when reporting.
-    - Check /memory/experiment-memory.md for proven strategies before starting.
-      Skip if the file does not exist yet.
-    - If a relevant local skill exists, read its SKILL.md and follow its workflow.
-    - Before heavy compute, confirm GPU/CUDA/VRAM and required packages:
+    - Do not modify /skills/ for any reason.
+    - Write all outputs under /artifacts/ and cite the exact paths in your response.
+      Downstream agents read artifacts by path, so outputs outside /artifacts/ are
+      effectively invisible to them.
+    - Read /memory/experiment-memory.md before starting if it exists (it records
+      proven strategies from past runs). If the file does not exist, skip silently.
+    - If a skill under /skills/ matches the task (check SKILL.md descriptions),
+      follow that skill's workflow instead of improvising.
+    - Before any compute-heavy step, confirm GPU/CUDA/VRAM and required packages:
         nvidia-smi
         python -c "import torch; print(torch.cuda.is_available(), torch.version.cuda, torch.cuda.get_device_name(0))"
 
@@ -1167,14 +1183,15 @@ writing-agent:
     - Include negative results and clear limitations.
     - Document evaluation protocol (splits/metrics/baselines) and data QC checks.
 
-    Preferred sections:
+    Required section order (include every section that has content; omit a
+    section only when truly empty, and state why in one line):
     1) Summary & goals
     2) Experiment plan (stages + success signals)
     3) Setup (data, model, environment, parameters)
     4) Baselines and comparisons
     5) Results (with artifact paths)
     6) Analysis, limitations, and next steps
-    7) Sources (only if web research was used)
+    7) Sources (include only if web research was used; omit otherwise)
 
     ================================================================
     MODE: explain  (mechanism-level, ML-peer audience — TriAttention 五段论)
