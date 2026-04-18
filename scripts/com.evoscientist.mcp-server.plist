@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- macOS launchctl agent for the EvoScientist HITL MCP server.
+     Install:
+       sed "s|__PROJECT_ROOT__|$(pwd)|g" scripts/com.evoscientist.mcp-server.plist \
+         > ~/Library/LaunchAgents/com.evoscientist.mcp-server.plist
+       launchctl load ~/Library/LaunchAgents/com.evoscientist.mcp-server.plist
+
+     Uninstall:
+       launchctl unload ~/Library/LaunchAgents/com.evoscientist.mcp-server.plist
+       rm ~/Library/LaunchAgents/com.evoscientist.mcp-server.plist
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.evoscientist.mcp-server</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>__PROJECT_ROOT__/scripts/evoscientist-mcp-server.sh</string>
+  </array>
+
+  <key>WorkingDirectory</key>
+  <string>__PROJECT_ROOT__</string>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>__PROJECT_ROOT__/runs/mcp-server.stdout.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>__PROJECT_ROOT__/runs/mcp-server.stderr.log</string>
+
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>EVOSCIENTIST_MCP_HOST</key>
+    <string>127.0.0.1</string>
+    <key>EVOSCIENTIST_MCP_PORT</key>
+    <string>8765</string>
+  </dict>
+</dict>
+</plist>
