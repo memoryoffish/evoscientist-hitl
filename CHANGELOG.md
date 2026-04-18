@@ -4,6 +4,18 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V124 — CHANGELOG/RETROSPECTIVE to V123 (2026-04-18)
+
+CHANGELOG updated with V123-V124. RETROSPECTIVE updated to V124.
+
+## V123 — `runs new`: one-command run setup (2026-04-18)
+
+New `runs new <name>` command that combines mkdir + runs prep-note + launch hint
+into a single command. Fails if the run already exists (with hint to use
+`runs prep-note --force`). Internally calls `runs_prep_note()` directly, so it
+benefits from all prep-note improvements (portfolio context, ideation-memory lessons
+from V119). Prints a ready-to-paste launch command after setup.
+
 ## V122 — CHANGELOG/RETROSPECTIVE to V121 (2026-04-18)
 
 CHANGELOG updated with V121-V122. RETROSPECTIVE updated to V122.

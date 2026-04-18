@@ -983,10 +983,52 @@ def runs_callback(ctx: typer.Context):
       suggest         Recommend next research directions based on portfolio gaps
       dashboard       Single-screen portfolio overview (leaderboard+topics+methods+suggestion)
       grade           Letter grade (A+ to F) for completed runs
+      new             Create a new run directory + generate prep-note in one command
       prep-note       Pre-inject portfolio context before starting a new run
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
+
+
+@runs_app.command("new")
+def runs_new(
+    run_name: Annotated[str, typer.Argument(help="Name for the new run (e.g. kv-routing-v3)")],
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
+):
+    """Create a new run directory and generate its portfolio context note.
+
+    \b
+    One-command run setup:
+      1. Validates the run does not already exist
+      2. Creates the run directory
+      3. Generates supervisor-note.md with portfolio context + ideation lessons
+      4. Prints the ready-to-paste launch command
+
+    \b
+    Examples:
+      evoscientist runs new kv-routing-v3
+      evoscientist runs new kv-routing-v3 --workdir /path/to/workspace
+    """
+    runs_root = _get_runs_dir(workdir)
+    run_dir = runs_root / run_name
+
+    if run_dir.exists():
+        console.print(f"[red]Run '{run_name}' already exists:[/red] {run_dir}")
+        console.print("  Use [bold]runs prep-note --force[/bold] to regenerate the supervisor note.")
+        raise typer.Exit(1)
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    console.print(f"[green]✓ Created:[/green] {run_dir}")
+
+    # Generate supervisor-note.md by delegating to runs_prep_note
+    # (run_dir already exists, force=False since note doesn't exist yet)
+    runs_prep_note(run_name=run_name, workdir=workdir, force=False)
+
+    # Show launch command
+    console.print("")
+    console.print("[bold cyan]Ready to launch:[/bold cyan]")
+    console.print(f"  [dim]evoscientist run {run_name}[/dim]")
+    console.print(f"  [dim]# or open a new agent session pointed at: {run_dir}[/dim]")
 
 
 @runs_app.command("list")
