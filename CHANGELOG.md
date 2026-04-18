@@ -4,6 +4,21 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V78 — CHANGELOG/RETROSPECTIVE to V77 (2026-04-18)
+
+CHANGELOG updated with V77-V78. RETROSPECTIVE updated to V78.
+
+## V77 — `runs log` view/search run log.txt (2026-04-18)
+
+New `evoscientist runs log` command to view and search a run's `log.txt`:
+- Default: last 80 lines (`--tail N` to adjust)
+- `--grep PATTERN`: filter lines by case-insensitive pattern
+- `--phase PATTERN`: alias for --grep, semantically clearer for phase filtering
+- Syntax highlighting: Phase transitions (cyan), PASS/REVISE/REJECT (green/yellow/red),
+  ERROR/Exception (red), ordinary lines dimmed to reduce noise
+
+Also updated `runs --help` to list all 22 subcommands including log, grade, prep-note.
+
 ## V76 — CHANGELOG/RETROSPECTIVE to V75 (2026-04-18)
 
 CHANGELOG updated with V75-V76. RETROSPECTIVE updated to V76.

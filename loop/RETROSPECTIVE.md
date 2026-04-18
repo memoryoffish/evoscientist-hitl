@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V76, loop continues)
+**Status:** Active (V78, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -87,6 +87,7 @@ Extract insight from completed runs without re-running them.
 | `runs check <run>` | V23 | Per-phase deliverable checklist (16 checks across Phases 1-5) |
 | `runs check --all` | V24→V27 | V24: wide 18-col matrix; V27: compact 3-col missing-items format |
 | `runs timeline <run>` | V28-V29 | Phase duration timeline, retroactive mtime inference for pre-V28 runs |
+| `runs log` | V77 | View/search run log.txt with tail/grep/phase filters; syntax highlighting for Phase transitions, verdicts, errors |
 | `runs timeline --all` | V31 | Cross-run phase duration averages (Avg/Min/Max/Runs) with ⚠ bottleneck marker |
 | `runs stats` — Critic# | V33 | Critic round count column in cross-run table; single-run critic file list |
 | `runs critic` — formats | V35 | 5 score formats parsed; ASCII sparkline ▁▂▃▄▅▆▇█ after score trend |
@@ -171,6 +172,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V72 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V71 |
 | V74 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V73 |
 | V76 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V75 |
+| V78 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V77 |
 
 ---
 

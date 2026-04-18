@@ -931,6 +931,7 @@ def runs_callback(ctx: typer.Context):
       stats     Expert panel verdict statistics across runs
       critic    Critic score evolution across Phase 3 rounds
       timeline  Phase duration timeline (--all for cross-run benchmarks)
+      log       View/search a run's log.txt (LLM output, phase transitions)
       similar   Cross-run method deduplication via TF-IDF similarity
       search    Full-text search across run artifacts
       export    Export run metadata and analytics to JSON
@@ -939,6 +940,8 @@ def runs_callback(ctx: typer.Context):
       method-patterns Categorize methods by ML approach type, show survival rates
       suggest         Recommend next research directions based on portfolio gaps
       dashboard       Single-screen portfolio overview (leaderboard+topics+methods+suggestion)
+      grade           Letter grade (A+ to F) for completed runs
+      prep-note       Pre-inject portfolio context before starting a new run
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(runs_list)
@@ -2097,6 +2100,88 @@ def runs_timeline(
         except ValueError:
             pass
     console.print()
+
+
+@runs_app.command("log")
+def runs_log(
+    run: str | None = typer.Argument(None, help="Run name (default: most recent run)"),
+    workdir: Annotated[str | None, typer.Option("--workdir", "-w", help="Workspace root")] = None,
+    tail: Annotated[int, typer.Option("--tail", "-n", help="Show last N lines")] = 80,
+    grep: Annotated[str | None, typer.Option("--grep", "-g", help="Filter lines containing pattern")] = None,
+    phase: Annotated[str | None, typer.Option("--phase", "-p", help="Filter lines containing phase name (e.g. 'Phase 3')")] = None,
+):
+    """View a run's log.txt (LLM output, phase transitions, decisions).
+
+    \b
+    Examples:
+      evoscientist runs log                          # last 80 lines of most recent run
+      evoscientist runs log kv-routing-v1 --tail 200
+      evoscientist runs log kv-routing-v1 --grep "REVISE"
+      evoscientist runs log kv-routing-v1 --phase "Phase 3"
+    """
+    import re as _re
+
+    runs_dir = _get_runs_dir(workdir)
+    if run:
+        run_dir = runs_dir / run
+        if not run_dir.exists():
+            console.print(f"[red]Run not found: {run}[/red]")
+            raise typer.Exit(1)
+    else:
+        dirs = [d for d in runs_dir.iterdir() if d.is_dir()]
+        if not dirs:
+            console.print("[yellow]No runs found.[/yellow]")
+            return
+        run_dir = max(dirs, key=lambda d: d.stat().st_mtime)
+
+    log_path = run_dir / "log.txt"
+    if not log_path.exists():
+        console.print(f"[yellow]No log.txt found for {run_dir.name}[/yellow]")
+        console.print(f"[dim](log.txt is created by V8+ runs; older runs don't have it)[/dim]")
+        return
+
+    lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+
+    pattern = grep or phase
+    if pattern:
+        lines = [l for l in lines if pattern.lower() in l.lower()]
+        if not lines:
+            console.print(f"[yellow]No lines matching '{pattern}' in {run_dir.name}/log.txt[/yellow]")
+            return
+
+    shown = lines[-tail:]
+    total = len(lines)
+    omitted = total - len(shown)
+
+    console.print(f"\n[bold cyan]{run_dir.name}/log.txt[/bold cyan]  "
+                  f"[dim]{total} lines total[/dim]"
+                  + (f"  [dim](filter: '{pattern}')[/dim]" if pattern else ""))
+    if omitted > 0:
+        console.print(f"[dim]... {omitted} lines omitted (use --tail {total} to see all)[/dim]")
+    console.print("[dim]" + "─" * 60 + "[/dim]")
+
+    # highlight phase transitions and key terms
+    highlight_patterns = [
+        (r"Phase [0-9]+[\.\d]*", "bold cyan"),
+        (r"\bPASS\b", "green"),
+        (r"\bREVISE\b", "yellow"),
+        (r"\bREJECT\b", "red"),
+        (r"\bScore:\s*\d+", "bold"),
+        (r"ERROR|Exception|Traceback", "bold red"),
+    ]
+    for line in shown:
+        # apply first matching highlight
+        styled = line
+        applied = False
+        for pat, style in highlight_patterns:
+            if _re.search(pat, line, _re.IGNORECASE):
+                console.print(f"[{style}]{line}[/{style}]")
+                applied = True
+                break
+        if not applied:
+            console.print(f"[dim]{line}[/dim]")
+
+    console.print("[dim]" + "─" * 60 + "[/dim]\n")
 
 
 @runs_app.command("stats")
