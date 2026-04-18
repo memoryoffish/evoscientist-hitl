@@ -4,6 +4,24 @@ Changes made on top of the upstream EvoScientist framework.
 
 ---
 
+## V62 — CHANGELOG/RETROSPECTIVE to V61 (2026-04-18)
+
+CHANGELOG updated with V61-V62. RETROSPECTIVE updated to V62.
+
+## V61 — `runs dashboard --watch` Dual-Mode Dashboard (2026-04-18)
+
+Refactored `runs dashboard` to support two modes:
+- **CLI mode** (default): one-shot output of all panels, returns to shell
+- **Watch mode** (`--watch`): Rich Live full-screen auto-refresh every `--interval` seconds (default 30s)
+
+Extracted `_build_dashboard_renderables()` helper shared by both modes. Ctrl+C exits watch mode cleanly.
+
+```bash
+evoscientist runs dashboard               # CLI one-shot
+evoscientist runs dashboard --watch       # live 30s refresh
+evoscientist runs dashboard --watch -i 10 # live 10s refresh
+```
+
 ## V60 — CHANGELOG/RETROSPECTIVE to V59 (2026-04-18)
 
 CHANGELOG updated with V58-V60. RETROSPECTIVE updated to V60.

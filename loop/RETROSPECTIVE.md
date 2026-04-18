@@ -1,7 +1,7 @@
 # EvoScientist Framework Improvements — V1-V60 Retrospective
 
 **Period:** 2026-04-17 ~ 2026-04-18  
-**Status:** Active (V60, loop continues)
+**Status:** Active (V62, loop continues)
 
 This document summarizes all local improvements made on top of the upstream EvoScientist framework.
 See `CHANGELOG.md` for the full change log.
@@ -100,6 +100,7 @@ Extract insight from completed runs without re-running them.
 | `runs suggest` | V54 | Research portfolio gap recommendations: underexplored topics, rare method categories, cross-run gaps |
 | `runs dashboard` | V56 | Single-screen overview: mini leaderboard + topic distribution + method survival + next-run suggestion |
 | `runs suggest --generate-prompt` | V59 | Generates ready-to-paste run prompt from portfolio gap analysis; includes suggested run name + launch command |
+| `runs dashboard --watch` | V61 | Dual-mode dashboard: CLI one-shot output OR Rich Live full-screen auto-refresh (`--interval`, default 30s) |
 
 **Key finding from analytics:** 5/5 historical runs with REVISE expert panel verdicts never executed the mandatory re-review step (Phase 3.5 compliance violation). Cross-run: 30 methods, 20% PASS, avg 3.0 critic rounds; Phase 3 Critic is the pipeline bottleneck (avg 23m, max 54m).
 
@@ -155,6 +156,7 @@ Smaller improvements to the human-in-the-loop experience.
 | V55 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V54 |
 | V57 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V56 |
 | V60 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V59 |
+| V62 | `CHANGELOG.md` and `RETROSPECTIVE.md` updated to V61 |
 
 ---
 
