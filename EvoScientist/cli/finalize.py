@@ -80,33 +80,91 @@ def _resolve_mode_model(mode: str) -> tuple[str | None, str | None, dict[str, st
 
 
 def _invoke_writing_agent(mode: str, user_content: str, max_tokens: int = 16000) -> str:
-    """Invoke the writing-agent chat model for a given MODE. Returns the text."""
-    from langchain_core.messages import HumanMessage, SystemMessage
+    """Invoke the writing-agent chat model for a given MODE. Returns the text.
 
-    from ..llm import get_chat_model
-
+    Uses the provider-native SDK (anthropic / openai) directly rather than
+    the langchain wrapper — finalize is single-turn text generation with no
+    tool calling, so skipping the langchain layer (a) avoids its http_client
+    limitations, (b) lets us use verify=False for proxy environments via
+    EVOSCIENTIST_INSECURE_TLS=1.
+    """
     model, provider, extra = _resolve_mode_model(mode)
     if model is None:
         raise RuntimeError(
             f"No writing model configured. Set EVOSCIENTIST_AGENT_WRITING_MODEL in .env "
             f"(optionally per-mode EVOSCIENTIST_AGENT_{{EXPLAINER,TRANSLATOR}}_MODEL)."
         )
-    chat = get_chat_model(model=model, provider=provider, max_tokens=max_tokens, **extra)
 
     sys_prompt = _load_writing_agent_prompt()
-    # The user message encodes MODE as its first line — matches subagent.yaml convention.
     user_msg = f"MODE: {mode}\n\n{user_content}"
 
-    msgs = [SystemMessage(content=sys_prompt), HumanMessage(content=user_msg)]
-    result = chat.invoke(msgs)
-    # Normalize content to plain str (langchain may return list of content parts)
-    content = result.content
-    if isinstance(content, list):
-        content = "".join(
-            part.get("text", "") if isinstance(part, dict) else str(part)
-            for part in content
+    # TLS override for proxy environments (CERTIFICATE_VERIFY_FAILED).
+    insecure = os.environ.get("EVOSCIENTIST_INSECURE_TLS", "").strip() in ("1", "true", "True")
+    http_client = None
+    if insecure:
+        import httpx
+
+        http_client = httpx.Client(verify=False, timeout=180)
+        logger.warning(
+            "EVOSCIENTIST_INSECURE_TLS=1 — TLS cert verification disabled for finalize"
         )
-    return content
+
+    api_key = extra.get("api_key", "")
+    base_url = extra.get("base_url", "")
+
+    # Route by provider family
+    anthropic_providers = {"anthropic", "custom-anthropic"}
+    openai_providers = {"openai", "custom-openai", "siliconflow", "deepseek", "openrouter"}
+
+    if provider in anthropic_providers:
+        import anthropic
+
+        kwargs: dict[str, Any] = {}
+        if api_key:
+            kwargs["api_key"] = api_key
+        if base_url:
+            kwargs["base_url"] = base_url
+        if http_client is not None:
+            kwargs["http_client"] = http_client
+        client = anthropic.Anthropic(**kwargs)
+        resp = client.messages.create(
+            model=model,
+            max_tokens=max_tokens,
+            system=sys_prompt,
+            messages=[{"role": "user", "content": user_msg}],
+            timeout=180,
+        )
+        # resp.content is a list of ContentBlock; gather text blocks
+        parts: list[str] = []
+        for block in resp.content:
+            t = getattr(block, "text", None)
+            if t:
+                parts.append(t)
+        return "\n".join(parts).strip()
+
+    if provider in openai_providers or provider is None:
+        import openai
+
+        kwargs = {}
+        if api_key:
+            kwargs["api_key"] = api_key
+        if base_url:
+            kwargs["base_url"] = base_url
+        if http_client is not None:
+            kwargs["http_client"] = http_client
+        client = openai.OpenAI(**kwargs)
+        resp = client.chat.completions.create(
+            model=model,
+            max_tokens=max_tokens,
+            messages=[
+                {"role": "system", "content": sys_prompt},
+                {"role": "user", "content": user_msg},
+            ],
+            timeout=180,
+        )
+        return resp.choices[0].message.content or ""
+
+    raise RuntimeError(f"finalize: unsupported provider '{provider}' for writing-agent")
 
 
 def _topic_dir(run_dir: Path) -> Path | None:
