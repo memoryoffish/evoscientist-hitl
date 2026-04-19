@@ -703,8 +703,8 @@ def status(
                 ("killed-ideas.md §PA-drops",      False,      bool(re.search(r"^## Prior Art Vicinity", ki_text_s, re.MULTILINE))),
                 ("killed-ideas.md §pre-triage",    False,      bool(re.search(r"^## Pre-Triage", ki_text_s, re.MULTILINE))),
                 ("critic-reviews/",                True,       _has("critic-reviews/critic-*.md")),
-                ("expert-panel-review.md",         True,       (td / "expert-panel-review.md").exists() or (td / "expert-panel" / "expert-panel-review.md").exists()),
-                ("expert-panel-review-revised.md", has_revise, (td / "expert-panel-review-revised.md").exists() or (td / "expert-panel" / "expert-panel-review-revised.md").exists()),
+                ("expert-panel-review.md",         True,       _expert_panel_present(td)),
+                ("expert-panel-review-revised.md", has_revise, _expert_panel_revised_present(td)),
                 ("summary.md",                     True,       (td / "summary.md").exists()),
                 ("report.md",                      True,       (td / "report.md").exists()),
                 ("summary-plain.md",               True,       (td / "summary-plain.md").exists()),
@@ -1267,8 +1267,8 @@ def runs_check(
             ("killed-ideas.md",                 True,       ki_path.exists()),
             ("killed-ideas.md §PA-drops",       False,      ki_has_pa_section),
             ("killed-ideas.md §pre-triage",     False,      ki_has_pretriage_section),
-            ("expert-panel-review.md",          True,       (topic_dir / "expert-panel-review.md").exists() or (topic_dir / "expert-panel" / "expert-panel-review.md").exists()),
-            ("expert-panel-review-revised.md",  has_revise, (topic_dir / "expert-panel-review-revised.md").exists() or (topic_dir / "expert-panel" / "expert-panel-review-revised.md").exists()),
+            ("expert-panel-review.md",          True,       _expert_panel_present(topic_dir)),
+            ("expert-panel-review-revised.md",  has_revise, _expert_panel_revised_present(topic_dir)),
             ("summary.md",                      True,       (topic_dir / "summary.md").exists()),
             ("report.md",                       True,       (topic_dir / "report.md").exists()),
             ("summary-plain.md ⭐",             True,       (topic_dir / "summary-plain.md").exists()),
@@ -2061,19 +2061,26 @@ def _find_expert_panel_file(run_dir: Path) -> Path | None:
 
 
 def _find_crystallized_methods(topic_dir: Path) -> list[Path]:
-    """Return crystallized-methods files (single or batched).
+    """Return crystallized-methods files (single / batched / iterations subdir).
 
-    Pipeline may produce either:
-      - single `crystallized-methods.md`, OR
-      - batched `crystallized-methods-batch1.md`, `crystallized-methods-batch2.md`, ...
+    Pipeline may produce any of:
+      - flat: `crystallized-methods.md`
+      - batched: `crystallized-methods-batch1.md`, `crystallized-methods-batch2.md`, ...
+      - nested (V156+): `iterations/crystallized-methods.md`
 
-    When both exist, prefer the single file (crystallized-methods.md); otherwise
-    return all batch files sorted by name.
+    Search order: flat single → flat batched → iterations/ subdir.
     """
     single = topic_dir / "crystallized-methods.md"
     if single.exists():
         return [single]
-    return sorted(topic_dir.glob("crystallized-methods-batch*.md"))
+    batched = sorted(topic_dir.glob("crystallized-methods-batch*.md"))
+    if batched:
+        return batched
+    iter_single = topic_dir / "iterations" / "crystallized-methods.md"
+    if iter_single.exists():
+        return [iter_single]
+    iter_batched = sorted((topic_dir / "iterations").glob("crystallized-methods-batch*.md"))
+    return iter_batched
 
 
 def _has_crystallized_methods(topic_dir: Path) -> bool:
@@ -2086,6 +2093,38 @@ def _read_crystallized_methods(topic_dir: Path) -> str:
     if not files:
         return ""
     return "\n\n".join(p.read_text(errors="replace") for p in files)
+
+
+def _expert_panel_present(topic_dir: Path) -> bool:
+    """Panel review is present if any of: flat file, nested subdir file, or
+    a reviews directory (expert-panel/ OR expert-reviews/) with ≥ 3 expert .md files.
+    The reviews-directory layout counts because Phase 3.5 ran per-expert even if
+    the aggregator file wasn't produced.
+    """
+    if (topic_dir / "expert-panel-review.md").exists():
+        return True
+    for subdir in (topic_dir / "expert-panel", topic_dir / "expert-reviews"):
+        if not subdir.is_dir():
+            continue
+        if (subdir / "expert-panel-review.md").exists():
+            return True
+        # ≥ 3 per-expert review .md files qualifies as "panel ran"
+        expert_files = list(subdir.glob("expert-*.md"))
+        if len(expert_files) >= 3:
+            return True
+    return False
+
+
+def _expert_panel_revised_present(topic_dir: Path) -> bool:
+    if (topic_dir / "expert-panel-review-revised.md").exists():
+        return True
+    for subdir in (topic_dir / "expert-panel", topic_dir / "expert-reviews"):
+        if (subdir / "expert-panel-review-revised.md").exists():
+            return True
+        # Any per-expert revised file also counts
+        if subdir.is_dir() and list(subdir.glob("expert-*-revised.md")):
+            return True
+    return False
 
 
 @runs_app.command("timeline")
@@ -5790,12 +5829,44 @@ def runs_brief(
     console.print()
 
 
+def _archive_run_markdown(run_dir: Path, results_root: Path) -> list[Path]:
+    """Copy every ``.md`` under ``runs/{name}/{artifacts,memory}/`` into
+    ``results/{name}/`` preserving relative structure.
+
+    The per-run ``runs/`` tree is gitignored scratch — without this archival
+    step, the raw ``landscape.md`` / ``crystallized-methods.md`` /
+    ``expert-panel-review.md`` etc. vanish once the run directory is cleaned,
+    leaving ``methods-library.md`` with dangling ``Source:`` pointers. Figures
+    and binaries are skipped to keep the versioned ``results/`` lean.
+
+    Returns the list of archived destination paths (already existed or freshly
+    copied). Idempotent: subsequent calls overwrite with ``shutil.copy2`` so
+    the most recent on-disk content wins.
+    """
+    import shutil
+
+    archived: list[Path] = []
+    dest_root = results_root / run_dir.name
+    for sub in ("artifacts", "memory"):
+        src_root = run_dir / sub
+        if not src_root.exists():
+            continue
+        for md in src_root.rglob("*.md"):
+            rel = md.relative_to(run_dir)
+            dst = dest_root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(md, dst)
+            archived.append(dst)
+    return archived
+
+
 @runs_app.command("promote")
 def runs_promote(
     run_name: Annotated[str, typer.Argument(help="Run name containing the method to promote")],
     method_num: Annotated[int | None, typer.Argument(help="Method number (1-based). Omit to list methods.")] = None,
     workdir: Annotated[str | None, typer.Option("--workdir", "-w")] = None,
     library: Annotated[str, typer.Option("--library", "-l", help="Output library file")] = "methods-library.md",
+    no_archive: Annotated[bool, typer.Option("--no-archive", help="Skip copying raw artifacts to results/{run_name}/")] = False,
 ):
     """Promote a surviving method from a run into the portfolio methods-library.md.
 
@@ -5901,12 +5972,30 @@ def runs_promote(
 
     # Determine library path (workspace root)
     from ..paths import WORKSPACE_ROOT
-    lib_path = Path(WORKSPACE_ROOT) / library
+    workspace = Path(WORKSPACE_ROOT)
+    lib_path = workspace / library
+
+    # Archive raw markdown artifacts to results/{run_name}/ BEFORE writing the
+    # library entry, so the Source: pointer always resolves to a git-tracked
+    # file even after runs/ is cleaned. The run's own crystallized-methods.md
+    # path is the preferred Source pointer; fall back to the runs/ path if
+    # archival is disabled or fails.
+    archived: list[Path] = []
+    if not no_archive:
+        archived = _archive_run_markdown(run_dir, workspace / "results")
+
+    archived_cm = next(
+        (p for p in archived if p.name == cm_path.name and p.parent.name == cm_path.parent.name),
+        None,
+    )
+    source_path = archived_cm if archived_cm is not None else cm_path
+    source_rel = source_path.relative_to(workspace)
+
     date_str = datetime.now().strftime("%Y-%m-%d")
     entry = (
         f"\n---\n\n"
         f"## [{run_name}] {method_name}\n\n"
-        f"*Promoted: {date_str} | Source: {cm_path.relative_to(Path(WORKSPACE_ROOT))}*\n\n"
+        f"*Promoted: {date_str} | Source: {source_rel}*\n\n"
         f"{method_content}\n"
     )
 
@@ -5919,6 +6008,8 @@ def runs_promote(
 
     console.print(f"[green]✓ Promoted:[/green] {method_name}")
     console.print(f"  Run: {run_name}  →  {lib_path}")
+    if archived:
+        console.print(f"  [dim]Archived {len(archived)} markdown file(s) → results/{run_name}/[/dim]")
     n_methods = cm_text.count("## [")
     total = len(list(lib_path.read_text(errors="replace").split("## [")) ) - 1
     console.print(f"  Library now has {total} method(s): {lib_path.name}")

@@ -1524,6 +1524,32 @@ assert count_occurrences(read(plain), "## Method") >= method_idea_count, \
 
 **Goal:** 将本次 run 的完整产出复制到项目根目录 `artifacts/`，方便跨 run 浏览。
 
+### ⚡ Shortcut: Deterministic Finalizer (Phase 4.5 + 5 + 6 in one command)
+
+If you are the orchestrator and it is already late in the run, you MAY
+shortcut Phase 4.5 + 5 + 6 with a single deterministic CLI command:
+
+```bash
+evoscientist runs finalize <run-name>
+```
+
+This command (V159):
+  1. Produces `summary-plain.md` via `writing-agent(MODE=explain)` if missing.
+  2. Produces every `zh/*.zh.md` via `writing-agent(MODE=translate)` if missing.
+  3. Copies the topic artifact directory to top-level `/artifacts/` (Phase 6).
+
+Each step is idempotent (skips outputs that already exist). Use this when:
+  - The orchestrator ran out of turns before Phase 4.5/5/6 could finish.
+  - An API hiccup broke Phase 4.5/5 mid-run.
+  - You prefer deterministic finalization over agent prompt obedience.
+
+Per-step skip flags: `--skip-explain`, `--skip-translate`, `--skip-archive`.
+
+The finalizer reads the same `writing-agent` prompt from `subagent.yaml`, so
+the output quality matches in-pipeline Phase 4.5/5 — only the dispatch
+mechanism differs (programmatic vs `task()` delegation).
+
+
 ### Why This Phase Exists
 
 `EvoSci -m run` 在 `runs/<session>/artifacts/` 下写产出，与项目根目录的 `artifacts/`
