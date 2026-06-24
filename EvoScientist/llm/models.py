@@ -30,6 +30,12 @@ _DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 
 _DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
+# EvoScientist vendor endpoints — one account (key) per vendor; see the evo-*
+# aliases in _MODEL_ENTRIES. Endpoint lives here (code); the per-account key
+# lives in .env. This is what decouples vendor (endpoint+key) from agent.
+_ZIPLAB_BASE_URL = "https://sub2api.ziplab.co/v1"  # OpenAI-compatible aggregator
+_AKC_BASE_URL = "https://api.akc.to"               # Anthropic-compatible aggregator
+
 # Providers routed through the OpenAI provider with a custom base_url.
 # Maps provider name → (base_url or None, env var for API key).
 _OPENAI_ROUTED_PROVIDERS: dict[str, tuple[str | None, str]] = {
@@ -43,6 +49,9 @@ _OPENAI_ROUTED_PROVIDERS: dict[str, tuple[str | None, str]] = {
         None,
         "CUSTOM_OPENAI_API_KEY",
     ),  # base_url from CUSTOM_OPENAI_BASE_URL env
+    # EvoScientist named vendors — same ziplab endpoint, separate account keys.
+    "ziplab-claude": (_ZIPLAB_BASE_URL, "ZIPLAB_CLAUDE_API_KEY"),  # real Claude Opus 4.8
+    "ziplab-codex": (_ZIPLAB_BASE_URL, "ZIPLAB_CODEX_API_KEY"),    # GPT-5.5
 }
 
 # Providers routed through the Anthropic provider with a custom base_url.
@@ -50,14 +59,57 @@ _OPENAI_ROUTED_PROVIDERS: dict[str, tuple[str | None, str]] = {
 _ANTHROPIC_ROUTED_PROVIDERS: dict[str, tuple[str | None, str]] = {
     "minimax": (_MINIMAX_ANTHROPIC_BASE_URL, "MINIMAX_API_KEY"),
     "custom-anthropic": (None, "CUSTOM_ANTHROPIC_API_KEY"),
+    # EvoScientist named vendor — akc.to serves MiniMax 3.0 under a Claude label.
+    "akc-minimax": (_AKC_BASE_URL, "AKC_MINIMAX_API_KEY"),
 }
 
 # Anthropic-routed providers that support extended thinking.
 _THINKING_CAPABLE_PROVIDERS: set[str] = {"minimax"}
 
+# Per-vendor reasoning / thinking DEPTH (operator preference). Our ziplab/akc
+# vendors route through OpenAI/Anthropic as "third-party", which skips the
+# default reasoning auto-config — so we set depth explicitly here, applied
+# before the vendor is remapped to its base provider. Tune the values here.
+#   - ziplab (OpenAI-compatible): `reasoning_effort`. gpt-5.5 gateway ceiling is
+#     'xhigh' ('max' is rejected — "尽量max" → xhigh).
+#   - akc.to (Anthropic-compatible, MiniMax): native `thinking` budget; thinking
+#     requires max_tokens > budget_tokens and temperature == 1.
+_VENDOR_REASONING: dict[str, dict] = {
+    "ziplab-codex": {"reasoning_effort": "xhigh"},   # GPT-5.5
+    "ziplab-claude": {"reasoning_effort": "xhigh"},  # Claude Opus 4.8
+    "akc-minimax": {                                  # MiniMax 3.0
+        "thinking": {"type": "enabled", "budget_tokens": 6000},
+        "max_tokens": 12000,
+        "temperature": 1,
+    },
+}
+
 # Model registry: list of (short_name, model_id, provider)
 # Allows same short_name across different providers.
 _MODEL_ENTRIES: list[tuple[str, str, str]] = [
+    # ── EvoScientist tier aliases (naming layer + vendor↔agent separation) ──
+    # Agents reference ONLY these intent-based names (.env EVOSCIENTIST_AGENT_*_
+    # MODEL, worker_model, subagent.yaml). Each name pins (model_id, vendor).
+    # The *vendor* maps to (endpoint, key-env) in the _OPENAI/_ANTHROPIC_ROUTED_
+    # PROVIDERS tables above; the key value lives in .env. So a vendor (account)
+    # is defined once and is fully DECOUPLED from agents — agents just pick a
+    # tier, and a model/vendor/key swap is a one-line edit here, never a sweep.
+    #
+    # Tiers (which agent uses which — see .env section B):
+    #   evo-strong → real Claude Opus 4.8  — judgment/synthesis: planner, critic,
+    #                method-crystallizer, expert-panel, writing, explainer
+    #   evo-code   → GPT-5.5               — code/vision: code, debug,
+    #                data-analysis, vision
+    #   evo-mini   → MiniMax 3.0           — high-volume exploration: research,
+    #                questioner, translator
+    #
+    # ⚠ Gateway labels are per-vendor, NOT official model IDs. The SAME label
+    #   "claude-opus-4-8" is real Claude on ziplab-claude but MiniMax 3.0 on
+    #   akc-minimax (akc.to re-badge) — exactly why config never uses a raw
+    #   label, only these aliases.
+    ("evo-strong", "claude-opus-4-8", "ziplab-claude"),  # real Claude Opus 4.8
+    ("evo-code", "gpt-5.5", "ziplab-codex"),             # GPT-5.5
+    ("evo-mini", "claude-opus-4-8", "akc-minimax"),      # actually MiniMax 3.0 (akc.to)
     # Custom Anthropic (third-party Claude-compatible endpoints, 3 defaults)
     # Listed BEFORE native anthropic so MODELS dict defaults to native provider
     ("claude-sonnet-4-6", "claude-sonnet-4-6", "custom-anthropic"),
@@ -299,6 +351,13 @@ def get_chat_model(
                 model_id = model_id.removeprefix("ollama:")
             else:
                 provider = "anthropic"  # Default fallback
+
+    # Per-vendor reasoning / thinking depth (operator preference). Applied while
+    # `provider` is still the vendor name, before the routing below remaps it.
+    # setdefault so an explicit caller value always wins.
+    if provider in _VENDOR_REASONING:
+        for _rk, _rv in _VENDOR_REASONING[provider].items():
+            kwargs.setdefault(_rk, _rv)
 
     # Anthropic base_url override (e.g. ccproxy at localhost:8000/api/v1)
     _is_third_party = (

@@ -57,6 +57,10 @@ class TestModelsRegistry:
             "custom-openai",
             "custom-anthropic",
             "deepseek",
+            # EvoScientist named vendors (routed via models.py provider tables)
+            "ziplab-claude",
+            "ziplab-codex",
+            "akc-minimax",
         }
         for entry in _MODEL_ENTRIES:
             assert len(entry) == 3, f"Entry {entry} doesn't have 3 elements"

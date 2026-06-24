@@ -238,7 +238,7 @@ def _build_base_kwargs(base_backend, base_middleware):
         "subagents": subs,
         "middleware": base_middleware,
         "system_prompt": get_system_prompt(),
-        "skills": ["/skills/"],
+        "skills": ["/skills/", "/skills/profiles/orchestrator/"],
     }
 
 
@@ -323,7 +323,7 @@ def load_mcp_and_build_kwargs(base_backend, base_middleware):
         "subagents": subs,
         "middleware": base_middleware,
         "system_prompt": get_system_prompt(),
-        "skills": ["/skills/"],
+        "skills": ["/skills/", "/skills/profiles/orchestrator/"],
     }
 
 
@@ -369,6 +369,7 @@ def _get_default_middleware():
     """Build the default middleware list."""
     from .middleware import (
         ContextOverflowMapperMiddleware,
+        PhaseGateMiddleware,
         SupervisorNoteMiddleware,
         ToolErrorHandlerMiddleware,
         ToolOutputCapMiddleware,
@@ -389,6 +390,8 @@ def _get_default_middleware():
         create_memory_middleware(memory_dir, extraction_model=model),
         # V143: surface supervisor notes on EVERY LLM call (not just phase boundaries)
         SupervisorNoteMiddleware(),
+        # V150: block main-agent direct writes to subagent-reserved artifacts
+        PhaseGateMiddleware(),
     ]
 
     if cfg.enable_ask_user and not cfg.auto_approve:
@@ -511,7 +514,7 @@ def create_cli_agent(workspace_dir: str | None = None, checkpointer=None, config
     )
 
     model = _ensure_chat_model()
-    from .middleware import SupervisorNoteMiddleware  # V143
+    from .middleware import PhaseGateMiddleware, SupervisorNoteMiddleware  # V143, V150
     mw: list[AgentMiddleware] = [
         create_context_editing_middleware(model),
         ToolOutputCapMiddleware(),
@@ -520,6 +523,7 @@ def create_cli_agent(workspace_dir: str | None = None, checkpointer=None, config
         *create_tool_selector_middleware(),
         create_memory_middleware(_mem_dir, extraction_model=model),
         SupervisorNoteMiddleware(),  # V143: real-time urgent note pickup
+        PhaseGateMiddleware(),       # V150: enforce subagent dispatch for protected artifacts
     ]
     if cfg.enable_ask_user and not cfg.auto_approve:
         from .middleware.ask_user import AskUserMiddleware

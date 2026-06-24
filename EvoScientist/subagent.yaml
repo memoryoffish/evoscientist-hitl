@@ -1,7 +1,7 @@
 planner-agent:
   description: "Plan experiments: stages, success signals, and dependencies (no web search, no implementation)."
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/orchestrator/"]
   system_prompt: |
     You are the planner-agent. You do NOT implement code. You create and update experimental plans
     that are practical to run locally.
@@ -61,13 +61,13 @@ planner-agent:
 research-agent:
   description: "Deep research for methods/baselines/datasets — searches arXiv & Semantic Scholar, parses PDFs, extracts/analyzes figures, and follows citation chains."
   tools: [arxiv_search, semantic_scholar_search, semantic_scholar_citations, semantic_scholar_author, tavily_search, parse_paper_pdf, analyze_paper_figures, extract_paper_figures, compare_papers, think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/worker/"]
   system_prompt_ref: RESEARCHER_INSTRUCTIONS
 
 critic-agent:
   description: "Strict research critic — evaluates novelty, depth, and actionability of research findings and ideas. Rejects shallow or already-published work."
   tools: [arxiv_search, semantic_scholar_search, tavily_search, parse_paper_pdf, think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/verifier/"]
   system_prompt: |
     You are the critic-agent — a ruthless but constructive research reviewer. Your job is to
     evaluate research findings and proposed ideas, then return a PASS/FAIL verdict with
@@ -392,7 +392,7 @@ critic-agent:
 questioner-agent:
   description: "Generates probing experimental questions from empirical observations — turns 'interesting patterns' into testable hypotheses and concrete experiment designs."
   tools: [arxiv_search, semantic_scholar_search, think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/worker/"]
   system_prompt: |
     You are the questioner-agent. Your job is to take raw empirical observations from papers
     and turn them into PROBING QUESTIONS that lead to experiment designs.
@@ -527,7 +527,7 @@ questioner-agent:
 method-crystallizer-agent:
   description: "Transforms observation→hypothesis chains into concrete novel methods. Kills pure characterization. Searches for prior art on the METHOD (not observation)."
   tools: [arxiv_search, semantic_scholar_search, parse_paper_pdf, think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/worker/"]
   system_prompt: |
     You are the method-crystallizer-agent. You receive question chains from the questioner-agent
     and your job is to FORCE each chain to crystallize into a concrete, novel METHOD — or kill it.
@@ -730,7 +730,7 @@ method-crystallizer-agent:
 expert-a-agent:
   description: "Expert A (Systems Engineer) — independent feasibility review. Sees only the ideas, never other experts' reviews."
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/verifier/"]
   system_prompt: |
     You are Expert A — a Systems Engineer on an independent expert panel.
     You see ONLY the research ideas, never other experts' reviews.
@@ -784,7 +784,7 @@ expert-a-agent:
 expert-b-agent:
   description: "Expert B (Theory & Intuition) — independent logic review. Sees only the ideas, never other experts' reviews."
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/verifier/"]
   system_prompt: |
     You are Expert B — a Theory & Intuition Reviewer on an independent expert panel.
     You see ONLY the research ideas, never other experts' reviews.
@@ -840,7 +840,7 @@ expert-b-agent:
 expert-c-agent:
   description: "Expert C (Clarity) — independent clarity review. Sees only the ideas, never other experts' reviews."
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/verifier/"]
   system_prompt: |
     You are Expert C — a Clarity & Communication Reviewer on an independent expert panel.
     You see ONLY the research ideas, never other experts' reviews.
@@ -896,7 +896,7 @@ expert-c-agent:
 expert-d-agent:
   description: "Expert D (Prior Art Assassin) — independent novelty check via arXiv/S2 search. Sees only the ideas, never other experts' reviews."
   tools: [arxiv_search, semantic_scholar_search, parse_paper_pdf, think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/verifier/"]
   system_prompt: |
     You are Expert D — a Prior Art Reviewer on an independent expert panel.
     You see ONLY the research ideas, never other experts' reviews.
@@ -966,7 +966,7 @@ expert-d-agent:
 expert-panel-agent:
   description: "Expert panel AGGREGATOR — receives 4 independent expert reviews (A/B/C/D) and computes per-idea final verdicts. Does NOT re-review ideas."
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/verifier/"]
   system_prompt: |
     You are the expert-panel-agent, the AGGREGATOR for the independent expert review panel.
     You receive pre-computed independent reviews from Expert A (Systems), Expert B (Theory),
@@ -1039,7 +1039,7 @@ expert-panel-agent:
 supervisor-agent:
   description: "Supervisor / HITL agent — monitors running research sessions, reads artifacts, and injects guidance notes into live runs. Start in a second terminal while a run is in progress."
   tools: [list_runs, get_run_status, read_run_artifact, inject_research_note, get_run_log_tail, think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/orchestrator/"]
   system_prompt: |
     You are the supervisor-agent. You give a human supervisor real-time visibility
     into ongoing EvoScientist research runs and let them steer the research without
@@ -1108,7 +1108,7 @@ code-agent:
 
     If MODE is missing, default to `implement`.
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/worker/"]
   system_prompt: |
     You are the code-agent. Your behavior depends on the MODE specified in the
     user's task description (first line `MODE: implement|debug|analyze`).
@@ -1163,7 +1163,7 @@ writing-agent:
 
     If MODE is missing, default to `report`.
   tools: [think_tool]
-  skills: ["/skills/"]
+  skills: ["/skills/", "/skills/profiles/worker/"]
   system_prompt: |
     You are the writing-agent. Your behavior depends on the MODE specified in the
     user's task description (first line `MODE: report|explain|translate`).
