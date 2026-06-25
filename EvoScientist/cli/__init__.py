@@ -8,6 +8,7 @@ from ..stream.state import (  # noqa: F401
     _parse_todo_items,
 )
 from . import commands  # noqa: F401 — registers @app.command decorators
+from . import dispatch_pilots  # noqa: F401 — registers runs dispatch-pilots command
 from . import finalize  # noqa: F401 — registers runs finalize command
 from ._app import app
 from ._constants import WELCOME_SLOGANS  # noqa: F401
