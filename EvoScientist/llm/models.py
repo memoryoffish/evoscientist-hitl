@@ -485,6 +485,73 @@ def get_chat_model(
     return chat_model
 
 
+def resolve_endpoint(
+    model: str | None = None,
+    provider: str | None = None,
+) -> tuple[str, str, str, str, dict[str, Any]]:
+    """Resolve a model name/alias to NATIVE-SDK connection params.
+
+    Mirrors :func:`get_chat_model`'s vendor resolution but returns the raw
+    params instead of a langchain model — for native-SDK callers (finalize, and
+    the gradual SDK migration). This is what keeps native-SDK code in sync with
+    the evo-* alias / vendor layer instead of reading per-agent .env keys.
+
+    Returns ``(model_id, sdk_family, base_url, api_key, extra)`` where
+    ``sdk_family`` is "anthropic" or "openai" (which SDK to instantiate) and
+    ``extra`` carries the per-vendor reasoning params (reasoning_effort /
+    thinking / max_tokens / temperature) to apply on the request.
+    """
+    model = model or DEFAULT_MODEL
+    model_id: str | None = None
+    if provider:
+        for name, mid, p in _MODEL_ENTRIES:
+            if name == model and p == provider:
+                model_id = mid
+                break
+    if model_id is None and model in MODELS:
+        model_id, default_provider = MODELS[model]
+        provider = provider or default_provider
+    if model_id is None:
+        model_id = model
+        if provider is None:
+            if model_id.startswith(("claude-", "anthropic")):
+                provider = "anthropic"
+            elif model_id.startswith(("gpt-", "o1", "davinci", "text-")):
+                provider = "openai"
+            else:
+                provider = "openai"
+
+    extra: dict[str, Any] = dict(_VENDOR_REASONING.get(provider, {}))
+
+    if provider in _OPENAI_ROUTED_PROVIDERS:
+        base_default, key_env = _OPENAI_ROUTED_PROVIDERS[provider]
+        base_url = (
+            os.environ.get("CUSTOM_OPENAI_BASE_URL", "")
+            if provider == "custom-openai"
+            else (base_default or "")
+        )
+        return model_id, "openai", base_url, os.environ.get(key_env, ""), extra
+    if provider in _ANTHROPIC_ROUTED_PROVIDERS:
+        base_default, key_env = _ANTHROPIC_ROUTED_PROVIDERS[provider]
+        base_url = (
+            os.environ.get("CUSTOM_ANTHROPIC_BASE_URL", "")
+            if provider == "custom-anthropic"
+            else (base_default or "")
+        )
+        return model_id, "anthropic", base_url, os.environ.get(key_env, ""), extra
+    if provider == "anthropic":
+        return (
+            model_id, "anthropic",
+            os.environ.get("ANTHROPIC_BASE_URL", ""),
+            os.environ.get("ANTHROPIC_API_KEY", ""), extra,
+        )
+    return (
+        model_id, "openai",
+        os.environ.get("OPENAI_BASE_URL", ""),
+        os.environ.get("OPENAI_API_KEY", ""), extra,
+    )
+
+
 def list_models() -> list[str]:
     """List all available model short names.
 

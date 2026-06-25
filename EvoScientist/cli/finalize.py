@@ -63,19 +63,25 @@ def _resolve_mode_model(mode: str) -> tuple[str | None, str | None, dict[str, st
         "report": ["EVOSCIENTIST_AGENT_WRITING"],
     }.get(mode, ["EVOSCIENTIST_AGENT_WRITING"])
 
+    from ..llm.models import resolve_endpoint
+
     for prefix in prefixes:
-        model = os.environ.get(f"{prefix}_MODEL", "").strip()
-        if not model:
+        alias = os.environ.get(f"{prefix}_MODEL", "").strip()
+        if not alias:
             continue
         provider = os.environ.get(f"{prefix}_PROVIDER", "").strip() or None
-        extra: dict[str, str] = {}
-        key = os.environ.get(f"{prefix}_API_KEY", "").strip()
-        base = os.environ.get(f"{prefix}_BASE_URL", "").strip()
-        if key:
-            extra["api_key"] = key
-        if base:
-            extra["base_url"] = base
-        return model, provider, extra
+        # Resolve the alias (e.g. evo-code) → real model_id + sdk family + vendor
+        # base_url/key via the vendor-separation layer. Explicit per-agent
+        # *_API_KEY / *_BASE_URL still override if set (back-compat).
+        model_id, family, base_url, api_key, reasoning = resolve_endpoint(alias, provider)
+        api_key = os.environ.get(f"{prefix}_API_KEY", "").strip() or api_key
+        base_url = os.environ.get(f"{prefix}_BASE_URL", "").strip() or base_url
+        extra: dict[str, Any] = {
+            "api_key": api_key,
+            "base_url": base_url,
+            "reasoning": reasoning,
+        }
+        return model_id, family, extra
     return None, None, {}
 
 
@@ -111,6 +117,12 @@ def _invoke_writing_agent(mode: str, user_content: str, max_tokens: int = 16000)
 
     api_key = extra.get("api_key", "")
     base_url = extra.get("base_url", "")
+    # finalize is single-turn PROSE generation (explain/translate). Heavy
+    # reasoning (xhigh / large thinking budgets) makes a long generation slow
+    # enough to trip gateway/origin timeouts (Cloudflare 524) and adds no quality
+    # for writing — so skip it here. Reasoning depth is for the pipeline's
+    # reasoning agents (critic/planner/crystallizer), applied via get_chat_model.
+    reasoning: dict[str, Any] = {}
 
     # Route by provider family
     anthropic_providers = {"anthropic", "custom-anthropic"}
@@ -127,12 +139,25 @@ def _invoke_writing_agent(mode: str, user_content: str, max_tokens: int = 16000)
         if http_client is not None:
             kwargs["http_client"] = http_client
         client = anthropic.Anthropic(**kwargs)
+        create_kw: dict[str, Any] = {}
+        _think = reasoning.get("thinking")
+        _max = max_tokens
+        if _think:
+            create_kw["thinking"] = _think
+            if reasoning.get("temperature") is not None:
+                create_kw["temperature"] = reasoning["temperature"]
+            _max = max(
+                max_tokens,
+                int(reasoning.get("max_tokens", 0)),
+                int(_think.get("budget_tokens", 0)) + 1024,
+            )
         resp = client.messages.create(
             model=model,
-            max_tokens=max_tokens,
+            max_tokens=_max,
             system=sys_prompt,
             messages=[{"role": "user", "content": user_msg}],
             timeout=180,
+            **create_kw,
         )
         # resp.content is a list of ContentBlock; gather text blocks
         parts: list[str] = []
@@ -153,6 +178,9 @@ def _invoke_writing_agent(mode: str, user_content: str, max_tokens: int = 16000)
         if http_client is not None:
             kwargs["http_client"] = http_client
         client = openai.OpenAI(**kwargs)
+        create_kw = {}
+        if reasoning.get("reasoning_effort"):
+            create_kw["reasoning_effort"] = reasoning["reasoning_effort"]
         resp = client.chat.completions.create(
             model=model,
             max_tokens=max_tokens,
@@ -161,6 +189,7 @@ def _invoke_writing_agent(mode: str, user_content: str, max_tokens: int = 16000)
                 {"role": "user", "content": user_msg},
             ],
             timeout=180,
+            **create_kw,
         )
         return resp.choices[0].message.content or ""
 
